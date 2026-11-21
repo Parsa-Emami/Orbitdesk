@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to Orbitdesk are documented in this file.
+
+## [Unreleased]
+
+### Added
+- Domain vocabulary glossary in [GLOSSARY.md](../GLOSSARY.md) defining canonical terms for `Workspace`, `User`, `Membership`, `Role`, `Invitation`, `Session`, `Work Item`, `Request`, `Task`, `Approval`, `Approver`, `Comment`, `Attachment Metadata`, `Audit Entry`, and `Notification`.
+- Architecture Decision Records (`0002` through `0006`) in `docs/adr/` and consolidated [docs/DECISIONS.md](DECISIONS.md) covering Kysely + raw SQL migrations, server-side opaque sessions behind a same-origin proxy, transactional outbox + BullMQ notifications, explicit `workspace_id` scoping with composite foreign keys, and AWS ECS Fargate staging.
+- Production documentation suite under `docs/` (`PRD.md`, `DESIGN_SYSTEM.md`, `ARCHITECTURE.md`, `UX_FLOWS.md`, `DATABASE.md`, `API.md`, `SECURITY.md`, `CODE_STYLE.md`, `TESTING.md`, `ENVIRONMENT.md`, `ERROR_HANDLING.md`, `DEPLOYMENT.md`, `OBSERVABILITY.md`, `DECISIONS.md`, `ROADMAP.md`, `CHANGELOG.md`) and updated root [AGENTS.md](../AGENTS.md).
+
+### Changed
+- Moved root `ROADMAP.md` to [docs/ROADMAP.md](ROADMAP.md), expanded with `NOW` (30-day), `NEXT` (60-day), `LATER` (90-day), and `DEFERRED` milestone breakdowns, and updated repository README links.
+
+## [0.0.1] - 2026-11-20
+
+### Added
+- Initial repository scaffold, directory tree guides (`apps/`, `packages/`, `db/`, `infra/`, `tests/`), initial architecture overview, and foundational ADR ([`docs/adr/0001-foundation.md`](adr/0001-foundation.md)).

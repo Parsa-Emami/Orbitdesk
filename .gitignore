@@ -1,0 +1,34 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs & Temp
+*.log
+tmp/
+temp/
+
+# Dependencies & Build Artifacts
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+coverage/
+
+# AI Agent Memory, Graphify & Google AI Studio local artifacts
+graphify-out/
+.agentmemory/
+.aistudio/
+aistudio/
