@@ -32,3 +32,5 @@ graphify-out/
 .agentmemory/
 .aistudio/
 aistudio/
+.agents/plans/
+.agents/run-notes.md
