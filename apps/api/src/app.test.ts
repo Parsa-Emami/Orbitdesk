@@ -1,0 +1,208 @@
+import { apiSuccessEnvelopeSchema, problemDetailsSchema } from '@orbitdesk/contracts';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { z, ZodError } from 'zod';
+import { createApp } from './app.js';
+import { parseEnv } from './config/env.js';
+import { AppError } from './lib/errors.js';
+
+describe('Express server shell', () => {
+  it('GET /api/health/live returns 200 with envelope and matching X-Request-Id', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/health/live');
+
+    expect(res.status).toBe(200);
+    const requestIdHeader = res.headers['x-request-id'];
+    expect(typeof requestIdHeader).toBe('string');
+
+    const parsed = apiSuccessEnvelopeSchema(z.object({ status: z.literal('ok') })).parse(res.body);
+    expect(parsed.data).toEqual({ status: 'ok' });
+    expect(parsed.meta.requestId).toBe(requestIdHeader);
+  });
+
+  it('GET /api/health/ready returns 200 when postgres and redis are healthy', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/health/ready');
+
+    expect(res.status).toBe(200);
+    const parsed = apiSuccessEnvelopeSchema(
+      z.object({
+        status: z.literal('ok'),
+        postgres: z.literal('up'),
+        redis: z.literal('up'),
+      }),
+    ).parse(res.body);
+    expect(parsed.data).toEqual({ status: 'ok', postgres: 'up', redis: 'up' });
+    expect(parsed.meta.requestId).toBe(res.headers['x-request-id']);
+  });
+
+  it('GET /api/health/ready returns 503 Problem Details when postgres is down', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => false,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/health/ready');
+
+    expect(res.status).toBe(503);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(typeof res.headers['x-request-id']).toBe('string');
+
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expect(problem.status).toBe(503);
+    expect(problem.requestId).toBe(res.headers['x-request-id']);
+  });
+
+  it('GET /api/health/ready returns 503 Problem Details when redis is down', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => false,
+      },
+    });
+
+    const res = await request(app).get('/api/health/ready');
+
+    expect(res.status).toBe(503);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('DEPENDENCY_UNAVAILABLE');
+    expect(problem.status).toBe(503);
+  });
+
+  it('preserves incoming X-Request-Id header on success and error responses', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const customId = 'req_custom_trace_123';
+    const liveRes = await request(app).get('/api/health/live').set('X-Request-Id', customId);
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.headers['x-request-id']).toBe(customId);
+    expect(liveRes.body.meta.requestId).toBe(customId);
+
+    const notFoundRes = await request(app).get('/api/does-not-exist').set('X-Request-Id', customId);
+    expect(notFoundRes.status).toBe(404);
+    expect(notFoundRes.headers['x-request-id']).toBe(customId);
+    expect(notFoundRes.body.requestId).toBe(customId);
+  });
+
+  it('returns 404 RFC 9457 Problem Details for unknown routes', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/unknown-route');
+
+    expect(res.status).toBe(404);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('RESOURCE_NOT_FOUND');
+    expect(problem.status).toBe(404);
+  });
+
+  it('maps AppError to RFC 9457 Problem Details', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      registerRoutes: (instance) => {
+        instance.get('/api/test/conflict', (_req, _res, next) => {
+          next(
+            new AppError({
+              code: 'VERSION_CONFLICT',
+              detail: 'Work item was modified by another request.',
+            }),
+          );
+        });
+      },
+    });
+
+    const res = await request(app).get('/api/test/conflict');
+
+    expect(res.status).toBe(409);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('VERSION_CONFLICT');
+    expect(problem.title).toBe('Version Conflict');
+    expect(problem.detail).toBe('Work item was modified by another request.');
+  });
+
+  it('sanitizes unexpected errors into 500 INTERNAL_SERVER_ERROR without leaking details', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      registerRoutes: (instance) => {
+        instance.get('/api/test/boom', () => {
+          throw new Error('db password leaked');
+        });
+      },
+    });
+
+    const res = await request(app).get('/api/test/boom');
+
+    expect(res.status).toBe(500);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('INTERNAL_SERVER_ERROR');
+    expect(problem.status).toBe(500);
+
+    const rawBody = JSON.stringify(res.body);
+    expect(rawBody).not.toContain('db password leaked');
+    expect(rawBody).not.toContain('at ');
+  });
+});
+
+describe('parseEnv', () => {
+  it('succeeds on valid env and applies defaults', () => {
+    const parsed = parseEnv({
+      DATABASE_URL: 'postgresql://orbitdesk:orbitdesk@localhost:5432/orbitdesk',
+      REDIS_URL: 'redis://localhost:6379',
+    });
+
+    expect(parsed.NODE_ENV).toBe('development');
+    expect(parsed.API_PORT).toBe(4000);
+    expect(parsed.SESSION_COOKIE_NAME).toBe('orbitdesk_session');
+    expect(parsed.SESSION_TTL_HOURS).toBe(168);
+  });
+
+  it('throws ZodError when DATABASE_URL or REDIS_URL is missing or invalid', () => {
+    expect(() => parseEnv({})).toThrow(ZodError);
+    expect(() =>
+      parseEnv({
+        DATABASE_URL: 'not-a-url',
+        REDIS_URL: 'redis://localhost:6379',
+      }),
+    ).toThrow(ZodError);
+    expect(() =>
+      parseEnv({
+        DATABASE_URL: 'postgresql://orbitdesk:orbitdesk@localhost:5432/orbitdesk',
+        REDIS_URL: 'not-a-url',
+      }),
+    ).toThrow(ZodError);
+  });
+});
