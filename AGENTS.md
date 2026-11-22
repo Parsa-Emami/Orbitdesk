@@ -23,6 +23,7 @@
 - Treat `docs/`, [GLOSSARY.md](./GLOSSARY.md), and this root `AGENTS.md` as the single source of truth; do not invent undefined requirements, schemas, or APIs, and ask if requirements conflict.
 - Keep `AGENTS.md` at the project root only (never create `docs/AGENTS.md`).
 - After implementation changes, update affected `docs/*.md` files (and this `AGENTS.md` if commands, conventions, or architecture notes changed).
+- **Knowledge Graph (Graphify):** When `graphify-out/graph.json` exists in the project, use Graphify first (check [graphify-out/GRAPH_REPORT.md](./graphify-out/GRAPH_REPORT.md) or query `graphify-out/graph.json` via `/graphify query`) to explore codebase structure, module boundaries, and cross-document relationships before falling back to broad file searches.
 
 ## Architecture Notes
 - **Key Directories:**
