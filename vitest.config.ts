@@ -4,6 +4,10 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['apps/**/*.test.ts', 'packages/**/*.test.ts', 'tests/security/**/*.test.ts'],
+    include: [
+      'apps/**/*.test.{ts,tsx}',
+      'packages/**/*.test.{ts,tsx}',
+      'tests/security/**/*.test.ts',
+    ],
   },
 });

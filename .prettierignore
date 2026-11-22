@@ -6,3 +6,4 @@ coverage
 package-lock.json
 .agents
 *.md
+next-env.d.ts

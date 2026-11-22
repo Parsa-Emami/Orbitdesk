@@ -15,7 +15,7 @@ export const apiEnvSchema = z.object({
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
-export function parseEnv(raw: NodeJS.ProcessEnv): ApiEnv {
+export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
   return apiEnvSchema.parse(raw);
 }
 
