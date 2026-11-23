@@ -1,6 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { apiSuccessEnvelopeSchema } from '@orbitdesk/contracts';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -138,5 +139,127 @@ describe('database migration runner and live health integration', () => {
       redis: 'up',
     });
     expect(parsed.meta.requestId).toBe(res.headers['x-request-id']);
+  });
+});
+
+describe('0001_users_and_sessions migration and schema constraints', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(() => {
+    dbClient = createDbClient(DATABASE_URL);
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0001-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0001_users_and_sessions.sql idempotently via runner and raw SQL', async () => {
+    const firstRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(
+      firstRun.applied.includes('0001_users_and_sessions.sql') ||
+        firstRun.skipped.includes('0001_users_and_sessions.sql'),
+    ).toBe(true);
+
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0001_users_and_sessions.sql');
+
+    const sqlText = await readFile(join(realMigrationsDir, '0001_users_and_sessions.sql'), 'utf8');
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+  });
+
+  it('enforces TIMESTAMPTZ columns, lowercased unique email, unique token_hash, and sessions(user_id) index', async () => {
+    const columnsResult = await dbClient.pool.query<{
+      table_name: string;
+      column_name: string;
+      data_type: string;
+    }>(
+      `
+        SELECT table_name, column_name, data_type
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name IN ('users', 'sessions')
+          AND column_name IN ('created_at', 'updated_at', 'expires_at', 'revoked_at')
+      `,
+    );
+    expect(columnsResult.rows.length).toBe(5);
+    for (const row of columnsResult.rows) {
+      expect(row.data_type).toBe('timestamp with time zone');
+    }
+
+    const indexResult = await dbClient.pool.query<{ indexname: string; indexdef: string }>(
+      `
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename IN ('users', 'sessions')
+      `,
+    );
+    const indexNames = indexResult.rows.map((r) => r.indexname);
+    expect(indexNames).toContain('users_email_lower_idx');
+    expect(indexNames).toContain('sessions_token_hash_idx');
+    expect(indexNames).toContain('sessions_user_id_idx');
+
+    const user = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'Test-0001-User@Example.com',
+        password_hash: '$argon2id$v=19$m=65536,t=3,p=1$salt$hash',
+        display_name: 'Test User',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await expect(
+      dbClient.db
+        .insertInto('users')
+        .values({
+          email: 'test-0001-user@example.com',
+          password_hash: '$argon2id$v=19$m=65536,t=3,p=1$salt$hash',
+          display_name: 'Duplicate Lowercase User',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    const expiresAt = new Date(Date.now() + 3_600_000);
+    await dbClient.db
+      .insertInto('sessions')
+      .values({
+        token_hash: 'test-0001-token-hash-1',
+        user_id: user.id,
+        expires_at: expiresAt,
+      })
+      .execute();
+
+    await expect(
+      dbClient.db
+        .insertInto('sessions')
+        .values({
+          token_hash: 'test-0001-token-hash-1',
+          user_id: user.id,
+          expires_at: expiresAt,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    await dbClient.db.deleteFrom('users').where('id', '=', user.id).execute();
+    const remainingSessions = await dbClient.db
+      .selectFrom('sessions')
+      .select('id')
+      .where('user_id', '=', user.id)
+      .execute();
+    expect(remainingSessions).toHaveLength(0);
   });
 });
