@@ -1,23 +1,26 @@
-import pino, { type Logger } from 'pino';
+import pino, { type DestinationStream, type Logger } from 'pino';
 
 export interface CreateLoggerOptions {
   level?: 'debug' | 'info' | 'warn' | 'error' | 'silent';
   service?: string;
+  destination?: DestinationStream;
 }
 
 const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'res.headers["set-cookie"]',
   'password',
   'password_hash',
   'passwordHash',
   'token',
   'tokenHash',
   'token_hash',
+  'sessionToken',
 ];
 
 export function createLogger(options: CreateLoggerOptions = {}): Logger {
-  return pino({
+  const pinoOptions = {
     level: options.level ?? 'info',
     base: { service: options.service ?? 'orbitdesk-api' },
     timestamp: pino.stdTimeFunctions.isoTime,
@@ -25,5 +28,11 @@ export function createLogger(options: CreateLoggerOptions = {}): Logger {
       paths: REDACT_PATHS,
       censor: '[REDACTED]',
     },
-  });
+  };
+
+  if (options.destination !== undefined) {
+    return pino(pinoOptions, options.destination);
+  }
+
+  return pino(pinoOptions);
 }

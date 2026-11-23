@@ -3,17 +3,34 @@ import { loadEnv } from './config/env.js';
 import { createDbClient } from './db/client.js';
 import { createRedisClient } from './db/redis.js';
 import { createLogger } from './lib/logger.js';
+import { createAuthRouter } from './modules/identity/auth.routes.js';
+import { createAuthService } from './modules/identity/auth.service.js';
 
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, service: env.OTEL_SERVICE_NAME });
 const dbClient = createDbClient(env.DATABASE_URL);
 const redisClient = createRedisClient(env.REDIS_URL, logger);
+const authService = createAuthService({
+  db: dbClient.db,
+  sessionTtlHours: env.SESSION_TTL_HOURS,
+});
 
 const app = createApp({
   logger,
   health: {
     checkPostgres: dbClient.checkHealth,
     checkRedis: redisClient.checkHealth,
+  },
+  registerRoutes: (expressApp) => {
+    expressApp.use(
+      '/api/auth',
+      createAuthRouter({
+        authService,
+        cookieName: env.SESSION_COOKIE_NAME,
+        sessionTtlHours: env.SESSION_TTL_HOURS,
+        isProduction: env.NODE_ENV === 'production',
+      }),
+    );
   },
 });
 

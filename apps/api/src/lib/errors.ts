@@ -47,6 +47,7 @@ export const PROBLEM_METADATA: Record<ProblemCode, ProblemMetadata> = {
   },
   RESOURCE_NOT_FOUND: { status: 404, title: 'Resource Not Found', slug: 'resource-not-found' },
   INVITATION_REVOKED: { status: 410, title: 'Invitation Revoked', slug: 'invitation-revoked' },
+  CONFLICT: { status: 409, title: 'Conflict', slug: 'conflict' },
   VERSION_CONFLICT: { status: 409, title: 'Version Conflict', slug: 'version-conflict' },
   APPROVAL_ALREADY_DECIDED: {
     status: 409,
