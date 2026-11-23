@@ -43,21 +43,21 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ## Task List Summary
 
 ### Wave 1: Foundation, Tooling & Application Shells
-- [ ] **Task 1:** Bootstrap Root `npm workspaces` and Shared TypeScript Configuration
-- [ ] **Task 2:** Configure ESLint, Prettier, Vitest, and `.env.example`
-- [ ] **Task 3:** Configure Local Docker Compose for PostgreSQL 16 and Redis 7
-- [ ] **Checkpoint 1:** Monorepo Tooling & Local Infrastructure
-- [ ] **Task 4:** Define Base Envelopes, RFC 9457 Errors, and Domain Enums in `packages/contracts`
-- [ ] **Task 5:** Build Kysely Database Client, SQL Migration Runner, and Express Server Shell in `apps/api`
-- [ ] **Task 6:** Scaffold `packages/ui` Primitives and Next.js App Shell with `/api/*` Rewrite Proxy in `apps/web`
-- [ ] **Checkpoint 2:** Contracts, API Health & Same-Origin Web Proxy
+- [x] **Task 1:** Bootstrap Root `npm workspaces` and Shared TypeScript Configuration
+- [x] **Task 2:** Configure ESLint, Prettier, Vitest, and `.env.example`
+- [x] **Task 3:** Configure Local Docker Compose for PostgreSQL 16 and Redis 7
+- [x] **Checkpoint 1:** Monorepo Tooling & Local Infrastructure
+- [x] **Task 4:** Define Base Envelopes, RFC 9457 Errors, and Domain Enums in `packages/contracts`
+- [x] **Task 5:** Build Kysely Database Client, SQL Migration Runner, and Express Server Shell in `apps/api`
+- [x] **Task 6:** Scaffold `packages/ui` Primitives and Next.js App Shell with `/api/*` Rewrite Proxy in `apps/web`
+- [x] **Checkpoint 2:** Contracts, API Health & Same-Origin Web Proxy
 
 ### Wave 2: Identity & Session Vertical Slices
-- [ ] **Task 7:** Author SQL Migration `0001_users_and_sessions.sql` and Kysely Identity Types
-- [ ] **Task 8:** Implement User Registration and Login API with Server-Side Opaque Sessions
-- [ ] **Task 9:** Implement Session Auth Middleware, CSRF Origin Check, Logout, and Redis Rate Limiting
-- [ ] **Checkpoint 3:** Server-Side Session Lifecycle & Auth Security
-- [ ] **Task 10:** Build Accessible Login and Registration Pages in `apps/web`
+- [x] **Task 7:** Author SQL Migration `0001_users_and_sessions.sql` and Kysely Identity Types
+- [x] **Task 8:** Implement User Registration and Login API with Server-Side Opaque Sessions
+- [x] **Task 9:** Implement Session Auth Middleware, CSRF Origin Check, Logout, and Redis Rate Limiting
+- [x] **Checkpoint 3:** Server-Side Session Lifecycle & Auth Security
+- [x] **Task 10:** Build Accessible Login and Registration Pages in `apps/web`
 - [ ] **Task 11:** Author SQL Migration `0002_workspaces_memberships_audit.sql` and Audit Entry Repository
 - [ ] **Checkpoint 4:** End-to-End Authentication UI & Tenant Schema Foundation
 
@@ -90,14 +90,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Initialize the root `package.json` with `npm workspaces` (`apps/*`, `packages/*`) and standard lifecycle scripts (`dev`, `build`, `test`, `test:security`, `test:e2e`, `lint`, `typecheck`), and create `packages/config` exporting the shared strict TypeScript configuration (`"strict": true`, `"noUncheckedIndexedAccess": true`, `"exactOptionalPropertyTypes": true`).
 
 **Acceptance criteria:**
-- [ ] `npm install` succeeds at the repository root and links `@orbitdesk/config` as a workspace package.
-- [ ] `packages/config/tsconfig.base.json` enables strict TypeScript compiler flags required by `docs/CODE_STYLE.md`.
-- [ ] Root `tsconfig.json` references workspace packages and `npm run typecheck` executes cleanly with exit code `0`.
+- [x] `npm install` succeeds at the repository root and links `@orbitdesk/config` as a workspace package.
+- [x] `packages/config/tsconfig.base.json` enables strict TypeScript compiler flags required by `docs/CODE_STYLE.md`.
+- [x] Root `tsconfig.json` references workspace packages and `npm run typecheck` executes cleanly with exit code `0`.
 
 **Verification:**
-- [ ] Tests pass: `npm run typecheck`
-- [ ] Build succeeds: `npm run build --if-present`
-- [ ] Manual check: Verify `node_modules/@orbitdesk/config` is resolved by `npm ls @orbitdesk/config`.
+- [x] Tests pass: `npm run typecheck`
+- [x] Build succeeds: `npm run build --if-present`
+- [x] Manual check: Verify `node_modules/@orbitdesk/config` is resolved by `npm ls @orbitdesk/config`.
 
 **Dependencies:** None
 
@@ -116,14 +116,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Set up the shared ESLint flat config (with TypeScript and `eslint-plugin-jsx-a11y` rules), Prettier formatting configuration, root Vitest workspace runner configuration, and a committed `.env.example` matching `docs/ENVIRONMENT.md`.
 
 **Acceptance criteria:**
-- [ ] `npm run lint` runs ESLint and Prettier checks across `apps/*` and `packages/*` with exit code `0`.
-- [ ] `npm test` runs Vitest in one-shot mode (`vitest run`) and passes a smoke configuration test.
-- [ ] `.env.example` defines all local development variables documented in `docs/ENVIRONMENT.md` without real secrets.
+- [x] `npm run lint` runs ESLint and Prettier checks across `apps/*` and `packages/*` with exit code `0`.
+- [x] `npm test` runs Vitest in one-shot mode (`vitest run`) and passes a smoke configuration test.
+- [x] `.env.example` defines all local development variables documented in `docs/ENVIRONMENT.md` without real secrets.
 
 **Verification:**
-- [ ] Tests pass: `npm test`
-- [ ] Build succeeds: `npm run lint`
-- [ ] Manual check: Inspect `.env.example` against `docs/ENVIRONMENT.md` to confirm all required keys are present.
+- [x] Tests pass: `npm test`
+- [x] Build succeeds: `npm run lint`
+- [x] Manual check: Inspect `.env.example` against `docs/ENVIRONMENT.md` to confirm all required keys are present.
 
 **Dependencies:** Task 1
 
@@ -142,14 +142,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create `infra/docker/docker-compose.yml` defining `postgres:16-alpine` (bound to `127.0.0.1:5432`) and `redis:7-alpine` (bound to `127.0.0.1:6379`) with named volumes and readiness healthchecks (`pg_isready` and `redis-cli ping`).
 
 **Acceptance criteria:**
-- [ ] `docker compose -f infra/docker/docker-compose.yml config` validates the Compose file with zero errors.
-- [ ] Starting the stack brings both `postgres` and `redis` containers to `healthy` status.
-- [ ] Services bind exclusively to `127.0.0.1` ports matching `.env.example` connection URLs.
+- [x] `docker compose -f infra/docker/docker-compose.yml config` validates the Compose file with zero errors.
+- [x] Starting the stack brings both `postgres` and `redis` containers to `healthy` status.
+- [x] Services bind exclusively to `127.0.0.1` ports matching `.env.example` connection URLs.
 
 **Verification:**
-- [ ] Tests pass: `docker compose -f infra/docker/docker-compose.yml config -q`
-- [ ] Build succeeds: `docker compose -f infra/docker/docker-compose.yml up -d --wait`
-- [ ] Manual check: Run `docker compose -f infra/docker/docker-compose.yml ps` and confirm both services report `(healthy)`.
+- [x] Tests pass: `docker compose -f infra/docker/docker-compose.yml config -q`
+- [x] Build succeeds: `docker compose -f infra/docker/docker-compose.yml up -d --wait`
+- [x] Manual check: Run `docker compose -f infra/docker/docker-compose.yml ps` and confirm both services report `(healthy)`.
 
 **Dependencies:** Task 2
 
@@ -162,9 +162,9 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 1: After Tasks 1-3 (Monorepo Tooling & Local Infrastructure)
-- [ ] `npm install`, `npm run lint`, `npm run typecheck`, and `npm test` pass
-- [ ] PostgreSQL 16 and Redis 7 containers start and report healthy via Docker Compose
-- [ ] Review with human if any local port or tooling conflicts arise
+- [x] `npm install`, `npm run lint`, `npm run typecheck`, and `npm test` pass
+- [x] PostgreSQL 16 and Redis 7 containers start and report healthy via Docker Compose
+- [x] Review with human if any local port or tooling conflicts arise
 
 ---
 
@@ -173,14 +173,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Bootstrap `@orbitdesk/contracts` with Zod schemas and inferred TypeScript types for canonical domain enums from `GLOSSARY.md` (`WorkspaceRole`, `WorkItemKind`, `WorkItemStatus`, `WorkItemPriority`), standard `{ data, meta: { requestId } }` response envelopes, and RFC 9457 Problem Details (`application/problem+json`) error payloads.
 
 **Acceptance criteria:**
-- [ ] `@orbitdesk/contracts` exports Zod schemas for `WorkspaceRole` (`owner` | `admin` | `member`), `WorkItemKind` (`request` | `task`), and `WorkItemStatus` (`open` | `in_progress` | `in_review` | `completed` | `rejected` | `cancelled`).
-- [ ] `problemDetailsSchema` validates RFC 9457 error objects (`type`, `title`, `status`, `detail`, `code`, `requestId`, optional `errors`).
-- [ ] Unit tests in `packages/contracts` verify valid and invalid enum and error payloads.
+- [x] `@orbitdesk/contracts` exports Zod schemas for `WorkspaceRole` (`owner` | `admin` | `member`), `WorkItemKind` (`request` | `task`), and `WorkItemStatus` (`open` | `in_progress` | `in_review` | `completed` | `rejected` | `cancelled`).
+- [x] `problemDetailsSchema` validates RFC 9457 error objects (`type`, `title`, `status`, `detail`, `code`, `requestId`, optional `errors`).
+- [x] Unit tests in `packages/contracts` verify valid and invalid enum and error payloads.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/contracts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm exported types match `GLOSSARY.md` and `docs/ERROR_HANDLING.md`.
+- [x] Tests pass: `npm test -- packages/contracts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm exported types match `GLOSSARY.md` and `docs/ERROR_HANDLING.md`.
 
 **Dependencies:** Task 1, Task 2
 
@@ -200,14 +200,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Bootstrap `apps/api` with Zod environment validation, structured `pino` JSON logging with `requestId` correlation, Kysely PostgreSQL and `ioredis` connections, a deterministic plain-SQL migration runner reading `db/migrations/*.sql`, a central RFC 9457 error handler, and `/api/health/live` + `/api/health/ready` endpoints.
 
 **Acceptance criteria:**
-- [ ] `GET /api/health/live` and `GET /api/health/ready` return `200 OK` with `{ data: { status: "ok", postgres: "up", redis: "up" }, meta: { requestId } }` when Postgres and Redis are up.
-- [ ] Unhandled or `AppError` exceptions return `application/problem+json` matching `@orbitdesk/contracts` `problemDetailsSchema` with `X-Request-Id`.
-- [ ] The SQL migration runner executes `.sql` files in lexical order within a transaction and tracks applied migrations in a `schema_migrations` table.
+- [x] `GET /api/health/live` and `GET /api/health/ready` return `200 OK` with `{ data: { status: "ok", postgres: "up", redis: "up" }, meta: { requestId } }` when Postgres and Redis are up.
+- [x] Unhandled or `AppError` exceptions return `application/problem+json` matching `@orbitdesk/contracts` `problemDetailsSchema` with `X-Request-Id`.
+- [x] The SQL migration runner executes `.sql` files in lexical order within a transaction and tracks applied migrations in a `schema_migrations` table.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Run `GET /api/health/ready` via Supertest or curl and confirm `200 OK` JSON response.
+- [x] Tests pass: `npm test -- apps/api`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Run `GET /api/health/ready` via Supertest or curl and confirm `200 OK` JSON response.
 
 **Dependencies:** Task 3, Task 4
 
@@ -227,14 +227,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Initialize `@orbitdesk/ui` with Tailwind CSS tokens and accessible `Button` and `Alert` components (`docs/DESIGN_SYSTEM.md`), and scaffold `apps/web` (Next.js App Router) configured with a same-origin `/api/:path*` rewrite proxy pointing to `INTERNAL_API_ORIGIN` (`http://localhost:4000`) and security headers (`docs/SECURITY.md`).
 
 **Acceptance criteria:**
-- [ ] `@orbitdesk/ui` exports keyboard-accessible `Button` (supporting `aria-busy="true"` loading state and `:focus-visible` ring) and `Alert` (`role="alert"`).
-- [ ] `apps/web/next.config.mjs` proxies `/api/:path*` to `INTERNAL_API_ORIGIN/api/:path*` and attaches security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
-- [ ] `apps/web` builds and typechecks cleanly with strict TypeScript.
+- [x] `@orbitdesk/ui` exports keyboard-accessible `Button` (supporting `aria-busy="true"` loading state and `:focus-visible` ring) and `Alert` (`role="alert"`).
+- [x] `apps/web/next.config.mjs` proxies `/api/:path*` to `INTERNAL_API_ORIGIN/api/:path*` and attaches security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+- [x] `apps/web` builds and typechecks cleanly with strict TypeScript.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/ui`
-- [ ] Build succeeds: `npm run build`
-- [ ] Manual check: Verify `Button` renders `aria-busy="true"` when `isLoading` is set.
+- [x] Tests pass: `npm test -- packages/ui`
+- [x] Build succeeds: `npm run build`
+- [x] Manual check: Verify `Button` renders `aria-busy="true"` when `isLoading` is set.
 
 **Dependencies:** Task 1, Task 4
 
@@ -250,9 +250,9 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 2: After Tasks 4-6 (Contracts, API Health & Same-Origin Web Proxy)
-- [ ] `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` pass across all workspaces
-- [ ] `apps/api` connects to Docker PostgreSQL & Redis and passes `/api/health/ready`
-- [ ] `apps/web` compiles with `@orbitdesk/ui` and `@orbitdesk/contracts` linked
+- [x] `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` pass across all workspaces
+- [x] `apps/api` connects to Docker PostgreSQL & Redis and passes `/api/health/ready`
+- [x] `apps/web` compiles with `@orbitdesk/ui` and `@orbitdesk/contracts` linked
 
 ---
 
@@ -261,14 +261,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create `db/migrations/0001_users_and_sessions.sql` defining the `users` and `sessions` tables with `TIMESTAMPTZ` timestamps, lowercased unique email constraint, `token_hash` unique index, and foreign key indexes (`docs/DATABASE.md`), and declare the corresponding Kysely table interfaces in `apps/api/src/db/types.ts`.
 
 **Acceptance criteria:**
-- [ ] Running the migration runner applies `0001_users_and_sessions.sql` idempotently against PostgreSQL 16.
-- [ ] `users` enforces unique email and `sessions` enforces unique `token_hash` plus an index on `sessions(user_id)`.
-- [ ] `apps/api/src/db/types.ts` defines strict Kysely types for `users` and `sessions`.
+- [x] Running the migration runner applies `0001_users_and_sessions.sql` idempotently against PostgreSQL 16.
+- [x] `users` enforces unique email and `sessions` enforces unique `token_hash` plus an index on `sessions(user_id)`.
+- [x] `apps/api/src/db/types.ts` defines strict Kysely types for `users` and `sessions`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/db`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `users` and `sessions` columns match `docs/DATABASE.md` section 3.
+- [x] Tests pass: `npm test -- apps/api/src/db`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `users` and `sessions` columns match `docs/DATABASE.md` section 3.
 
 **Dependencies:** Task 5
 
@@ -286,14 +286,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Define Zod auth contracts in `packages/contracts/src/auth.ts` and implement `POST /api/auth/register` and `POST /api/auth/login` in `apps/api/src/modules/identity`. Hash passwords using `scrypt`/`Argon2id`, generate 32-byte cryptographically random opaque session tokens, store only `SHA-256` `token_hash` in PostgreSQL `sessions`, and set the `HttpOnly`, `SameSite=Lax` session cookie.
 
 **Acceptance criteria:**
-- [ ] `POST /api/auth/register` creates a user with hashed password, creates a server session (`token_hash`), sets the `HttpOnly`, `SameSite=Lax` cookie, and returns `201`.
-- [ ] `POST /api/auth/login` verifies credentials in constant time, rotates/creates a fresh session ID, sets the cookie, and rejects wrong credentials with `401 INVALID_CREDENTIALS` (`application/problem+json`).
-- [ ] Raw passwords and raw session tokens are never stored in `users` or `sessions` or emitted in logs.
+- [x] `POST /api/auth/register` creates a user with hashed password, creates a server session (`token_hash`), sets the `HttpOnly`, `SameSite=Lax` cookie, and returns `201`.
+- [x] `POST /api/auth/login` verifies credentials in constant time, rotates/creates a fresh session ID, sets the cookie, and rejects wrong credentials with `401 INVALID_CREDENTIALS` (`application/problem+json`).
+- [x] Raw passwords and raw session tokens are never stored in `users` or `sessions` or emitted in logs.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/identity/auth.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `Set-Cookie` header includes `HttpOnly` and `SameSite=Lax` and DB stores `token_hash != rawToken`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/identity/auth.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `Set-Cookie` header includes `HttpOnly` and `SameSite=Lax` and DB stores `token_hash != rawToken`.
 
 **Dependencies:** Task 4, Task 7
 
@@ -313,14 +313,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Add Express middleware for authenticating the `HttpOnly` session cookie against `sessions` (checking `revoked_at IS NULL AND expires_at > now()`), verifying `Origin`/`Referer` on mutating requests (`CSRF_ORIGIN_MISMATCH`), enforcing Redis-backed rate limiting on auth routes (`429 RATE_LIMIT_EXCEEDED`), and implementing `POST /api/auth/logout` and `GET /api/auth/me`.
 
 **Acceptance criteria:**
-- [ ] `POST /api/auth/logout` marks `revoked_at = now()` on the session and immediately causes subsequent `GET /api/auth/me` calls with the old cookie to fail with `401`.
-- [ ] Mutating requests (`POST`/`PATCH`/`DELETE`) with a mismatched `Origin` header are rejected with `403 CSRF_ORIGIN_MISMATCH`.
-- [ ] Exceeding the login rate limit returns `429 Too Many Requests` with `Retry-After` header and RFC 9457 body.
+- [x] `POST /api/auth/logout` marks `revoked_at = now()` on the session and immediately causes subsequent `GET /api/auth/me` calls with the old cookie to fail with `401`.
+- [x] Mutating requests (`POST`/`PATCH`/`DELETE`) with a mismatched `Origin` header are rejected with `403 CSRF_ORIGIN_MISMATCH`.
+- [x] Exceeding the login rate limit returns `429 Too Many Requests` with `Retry-After` header and RFC 9457 body.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/identity/session.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm revoked session cookie cannot access `GET /api/auth/me`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/identity/session.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm revoked session cookie cannot access `GET /api/auth/me`.
 
 **Dependencies:** Task 8
 
@@ -335,8 +335,8 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 3: After Tasks 7-9 (Server-Side Session Lifecycle & Auth Security)
-- [ ] All integration tests for registration, login, session revocation, CSRF origin check, and Redis rate limiting pass against real Postgres & Redis
-- [ ] Zero raw tokens or password hashes leaked in API responses or logs
+- [x] All integration tests for registration, login, session revocation, CSRF origin check, and Redis rate limiting pass against real Postgres & Redis
+- [x] Zero raw tokens or password hashes leaked in API responses or logs
 
 ---
 
@@ -345,14 +345,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create an accessible `FormField` primitive in `packages/ui` (wiring `<label>`, `aria-invalid`, and `aria-describedby`), a typed browser API client in `apps/web/src/lib/api-client.ts` that parses RFC 9457 errors, and the `/login` and `/register` pages in `apps/web` matching Flow 1 of `docs/UX_FLOWS.md`.
 
 **Acceptance criteria:**
-- [ ] Every input on `/login` and `/register` has an explicit `<label>`, links field validation errors via `aria-describedby` and `aria-invalid="true"`, and supports keyboard submission (`Enter`).
-- [ ] API failures (`401`, `422`, `429`) render an accessible `role="alert"` banner and move focus to the first invalid input.
-- [ ] Successful sign-in or registration redirects to `/w/[lastWorkspaceSlug]` or `/workspaces/new`.
+- [x] Every input on `/login` and `/register` has an explicit `<label>`, links field validation errors via `aria-describedby` and `aria-invalid="true"`, and supports keyboard submission (`Enter`).
+- [x] API failures (`401`, `422`, `429`) render an accessible `role="alert"` banner and move focus to the first invalid input.
+- [x] Successful sign-in or registration redirects to `/w/[lastWorkspaceSlug]` or `/workspaces/new`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/ui apps/web`
-- [ ] Build succeeds: `npm run build`
-- [ ] Manual check: Tab through `/login` and `/register` with keyboard only and verify focus order and error announcement attributes.
+- [x] Tests pass: `npm test -- packages/ui apps/web`
+- [x] Build succeeds: `npm run build`
+- [x] Manual check: Tab through `/login` and `/register` with keyboard only and verify focus order and error announcement attributes.
 
 **Dependencies:** Task 6, Task 9
 
