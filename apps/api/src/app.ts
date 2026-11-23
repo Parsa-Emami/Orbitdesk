@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { AppError } from './lib/errors.js';
 import { createLogger } from './lib/logger.js';
+import { createCsrfOriginMiddleware } from './middleware/csrf-origin.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestContextMiddleware } from './middleware/request-context.js';
 
@@ -15,6 +16,7 @@ export interface HealthDependencies {
 export interface AppDependencies {
   health: HealthDependencies;
   logger?: Logger;
+  allowedOrigins?: readonly string[];
   registerRoutes?: (app: Express) => void;
 }
 
@@ -65,6 +67,10 @@ export function createApp(deps: AppDependencies): Express {
       next(err);
     }
   });
+
+  if (deps.allowedOrigins !== undefined) {
+    app.use('/api', createCsrfOriginMiddleware({ allowedOrigins: deps.allowedOrigins }));
+  }
 
   if (deps.registerRoutes !== undefined) {
     deps.registerRoutes(app);

@@ -12,6 +12,7 @@ import { createApp } from '../../app.js';
 import { createDbClient, type DbClient } from '../../db/client.js';
 import { runMigrations } from '../../db/migrate.js';
 import { createLogger } from '../../lib/logger.js';
+import { createSessionAuthMiddleware } from '../../middleware/session-auth.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createAuthService, hashSessionToken } from './auth.service.js';
 import { hashPassword, verifyPassword } from './password.js';
@@ -110,6 +111,10 @@ describe('auth registration and login integration', () => {
           '/api/auth',
           createAuthRouter({
             authService,
+            requireSession: createSessionAuthMiddleware({
+              db: dbClient.db,
+              cookieName: COOKIE_NAME,
+            }),
             cookieName: COOKIE_NAME,
             sessionTtlHours: SESSION_TTL_HOURS,
             isProduction: options.isProduction ?? false,

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type {
+  AuthResponse,
   AuthUser,
   AuthWorkspaceSummary,
   LoginRequest,
@@ -47,6 +48,8 @@ export interface AuthServiceDependencies {
 export interface AuthService {
   register(input: RegisterRequest, meta: SessionRequestMetadata): Promise<RegisterResult>;
   login(input: LoginRequest, meta: SessionRequestMetadata): Promise<LoginResult>;
+  logout(sessionId: string): Promise<void>;
+  getMe(user: AuthUser): Promise<AuthResponse>;
 }
 
 function isPgUniqueViolation(err: unknown): boolean {
@@ -172,6 +175,23 @@ export function createAuthService(deps: AuthServiceDependencies): AuthService {
         sessionId: sessionRow.id,
         sessionToken,
         sessionExpiresAt: sessionRow.expires_at,
+      };
+    },
+
+    async logout(sessionId: string): Promise<void> {
+      await deps.db
+        .updateTable('sessions')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('id', '=', sessionId)
+        .where('revoked_at', 'is', null)
+        .execute();
+    },
+
+    async getMe(user: AuthUser): Promise<AuthResponse> {
+      const workspaces = await listUserWorkspaces(user.id);
+      return {
+        user,
+        workspaces,
       };
     },
   };

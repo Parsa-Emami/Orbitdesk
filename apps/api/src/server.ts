@@ -3,6 +3,9 @@ import { loadEnv } from './config/env.js';
 import { createDbClient } from './db/client.js';
 import { createRedisClient } from './db/redis.js';
 import { createLogger } from './lib/logger.js';
+import { parseAllowedOrigins } from './middleware/csrf-origin.js';
+import { createRateLimitMiddleware } from './middleware/rate-limit.js';
+import { createSessionAuthMiddleware } from './middleware/session-auth.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createAuthService } from './modules/identity/auth.service.js';
 
@@ -14,9 +17,26 @@ const authService = createAuthService({
   db: dbClient.db,
   sessionTtlHours: env.SESSION_TTL_HOURS,
 });
+const requireSession = createSessionAuthMiddleware({
+  db: dbClient.db,
+  cookieName: env.SESSION_COOKIE_NAME,
+});
+const loginRateLimiter = createRateLimitMiddleware({
+  redis: redisClient.redis,
+  keyPrefix: 'ratelimit:auth:login',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
+});
+const registerRateLimiter = createRateLimitMiddleware({
+  redis: redisClient.redis,
+  keyPrefix: 'ratelimit:auth:register',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 5,
+});
 
 const app = createApp({
   logger,
+  allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
   health: {
     checkPostgres: dbClient.checkHealth,
     checkRedis: redisClient.checkHealth,
@@ -26,9 +46,12 @@ const app = createApp({
       '/api/auth',
       createAuthRouter({
         authService,
+        requireSession,
         cookieName: env.SESSION_COOKIE_NAME,
         sessionTtlHours: env.SESSION_TTL_HOURS,
         isProduction: env.NODE_ENV === 'production',
+        loginRateLimiter,
+        registerRateLimiter,
       }),
     );
   },
