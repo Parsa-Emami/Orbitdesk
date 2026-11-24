@@ -73,13 +73,13 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 - [x] **Task 17:** Implement Work Item Creation, Workspace-Scoped Queue Listing, and Detail API
 - [x] **Checkpoint 6:** Workspace UI Shell & Core Work Item Persistence
 - [x] **Task 18:** Implement Work Item Status Transitions, Optimistic Concurrency (`version`), and Audit History API
-- [ ] **Task 19:** Build Accessible Work Item Queue, Creation Dialog, and Detail/Status/Audit View in `apps/web`
-- [ ] **Checkpoint 7:** Full Work Item Vertical Slice
+- [x] **Task 19:** Build Accessible Work Item Queue, Creation Dialog, and Detail/Status/Audit View in `apps/web`
+- [x] **Checkpoint 7:** Full Work Item Vertical Slice
 
 ### Wave 5: End-to-End Verification & Continuous Integration
-- [ ] **Task 20:** Implement Playwright E2E Suite for Authenticated Core Journey, Keyboard Navigation, and Cross-Workspace Denial
-- [ ] **Task 21:** Configure GitHub Actions CI Workflow for Lint, Typecheck, Migrations, Tests, and Playwright E2E
-- [ ] **Final Checkpoint:** Milestone 1 Complete
+- [x] **Task 20:** Implement Playwright E2E Suite for Authenticated Core Journey, Keyboard Navigation, and Cross-Workspace Denial
+- [x] **Task 21:** Configure GitHub Actions CI Workflow for Lint, Typecheck, Migrations, Tests, and Playwright E2E
+- [x] **Final Checkpoint:** Milestone 1 Complete
 
 ---
 
@@ -599,14 +599,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Add an accessible `Badge` component (pairing color with text/icon cues per `docs/DESIGN_SYSTEM.md`) in `packages/ui/src/badge.tsx`, and implement the `/w/[workspaceSlug]/work-items` queue view (with `kind`/`status` filters, loading skeletons with `role="status"`, empty states, and `"New Work Item"` Radix Dialog) and `/w/[workspaceSlug]/work-items/[workItemId]` detail view (displaying fields, keyboard-accessible status transition controls, `409 VERSION_CONFLICT` reload banner, and the `Audit Entry` timeline).
 
 **Acceptance criteria:**
-- [ ] Members can filter the queue, open the `"New Work Item"` dialog, create a `Request` or `Task`, and navigate to its detail view using only the keyboard (`Tab`, `Shift+Tab`, `Enter`, `Space`, `Escape`).
-- [ ] Status transitions (`open` → `in_progress` → `completed` / `cancelled`) send the current `version`, update the badge and `Audit Entry` timeline on success, and surface a `"Reload latest state"` alert on `409 VERSION_CONFLICT`.
-- [ ] Loading (`role="status"`, `aria-live="polite"`), empty, and error (`role="alert"`) states conform to `docs/DESIGN_SYSTEM.md` and `docs/UX_FLOWS.md`.
+- [x] Members can filter the queue, open the `"New Work Item"` dialog, create a `Request` or `Task`, and navigate to its detail view using only the keyboard (`Tab`, `Shift+Tab`, `Enter`, `Space`, `Escape`).
+- [x] Status transitions (`open` → `in_progress` → `completed` / `cancelled`) send the current `version`, update the badge and `Audit Entry` timeline on success, and surface a `"Reload latest state"` alert on `409 VERSION_CONFLICT`.
+- [x] Loading (`role="status"`, `aria-live="polite"`), empty, and error (`role="alert"`) states conform to `docs/DESIGN_SYSTEM.md` and `docs/UX_FLOWS.md`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/ui apps/web`
-- [ ] Build succeeds: `npm run build`
-- [ ] Manual check: Complete the entire create → view → transition → audit check flow in the browser without using a mouse.
+- [x] Tests pass: `npm test -- packages/ui apps/web`
+- [x] Build succeeds: `npm run build`
+- [x] Manual check: Complete the entire create → view → transition → audit check flow in the browser without using a mouse.
 
 **Dependencies:** Task 15, Task 18
 
@@ -622,8 +622,8 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 7: After Tasks 18-19 (Full Work Item Vertical Slice)
-- [ ] All unit and integration tests pass across `packages/contracts`, `packages/ui`, `apps/api`, and `apps/web`
-- [ ] Full browser flow from login → workspace queue → create work item → transition status → view audit entry works end-to-end
+- [x] All unit and integration tests pass across `packages/contracts`, `packages/ui`, `apps/api`, and `apps/web`
+- [x] Full browser flow from login → workspace queue → create work item → transition status → view audit entry works end-to-end
 
 ---
 
@@ -632,14 +632,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Configure Playwright in `playwright.config.ts` and author E2E tests in `tests/e2e/` covering the 30-day acceptance evidence from `docs/ROADMAP.md`: (1) an authenticated workspace member completes the core `Work Item` creation and status lifecycle journey, (2) core queue and creation modal flows succeed via keyboard-only interaction with visible focus rings and accessible error/loading states, and (3) attempting to access another workspace (`/w/beta-studio` and `/api/workspaces/:betaId/work-items` while authenticated as an `acme-ops`-only member) is strictly denied (`403`).
 
 **Acceptance criteria:**
-- [ ] `npm run test:e2e` runs all 3 Playwright specs headless against seeded local `apps/web` + `apps/api` and passes with 0 retries needed.
-- [ ] `keyboard-and-a11y.spec.ts` completes work-item creation and status transition using `page.keyboard.press` (`Tab`, `Enter`, `Escape`) and passes `@axe-core/playwright` WCAG 2.1/2.2 AA checks.
-- [ ] `cross-workspace-denial.spec.ts` proves both UI navigation and direct `/api/workspaces/:otherWorkspaceId/work-items` calls return `403 WORKSPACE_ACCESS_DENIED` with zero data leakage.
+- [x] `npm run test:e2e` runs all 3 Playwright specs headless against seeded local `apps/web` + `apps/api` and passes with 0 retries needed.
+- [x] `keyboard-and-a11y.spec.ts` completes work-item creation and status transition using `page.keyboard.press` (`Tab`, `Enter`, `Escape`) and passes `@axe-core/playwright` WCAG 2.1/2.2 AA checks.
+- [x] `cross-workspace-denial.spec.ts` proves both UI navigation and direct `/api/workspaces/:otherWorkspaceId/work-items` calls return `403 WORKSPACE_ACCESS_DENIED` with zero data leakage.
 
 **Verification:**
-- [ ] Tests pass: `npm run test:e2e`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Inspect Playwright report to confirm zero flaky retries and zero axe-core AA violations.
+- [x] Tests pass: `npm run test:e2e`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Inspect Playwright report to confirm zero flaky retries and zero axe-core AA violations.
 
 **Dependencies:** Task 16, Task 19
 
@@ -658,14 +658,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create `.github/workflows/ci.yml` running on push and pull requests to `main` with `postgres:16-alpine` and `redis:7-alpine` service containers, executing `npm ci`, `npm run lint`, `npm run typecheck`, SQL migrations + seeds, `npm test` (unit + integration), `npm run build`, and `npm run test:e2e` (Playwright).
 
 **Acceptance criteria:**
-- [ ] `.github/workflows/ci.yml` defines valid GitHub Actions jobs with health-checked PostgreSQL 16 and Redis 7 service containers.
-- [ ] Every verification command listed in `AGENTS.md` and `docs/TESTING.md` (`lint`, `typecheck`, `test`, `build`, `test:e2e`) runs in CI in deterministic order.
-- [ ] Failure in any migration, test, lint rule, or Playwright spec fails the CI workflow with a non-zero exit code and uploads Playwright trace artifacts on failure.
+- [x] `.github/workflows/ci.yml` defines valid GitHub Actions jobs with health-checked PostgreSQL 16 and Redis 7 service containers.
+- [x] Every verification command listed in `AGENTS.md` and `docs/TESTING.md` (`lint`, `typecheck`, `test`, `build`, `test:e2e`) runs in CI in deterministic order.
+- [x] Failure in any migration, test, lint rule, or Playwright spec fails the CI workflow with a non-zero exit code and uploads Playwright trace artifacts on failure.
 
 **Verification:**
-- [ ] Tests pass: `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e`
-- [ ] Build succeeds: `npm run build`
-- [ ] Manual check: Validate `.github/workflows/ci.yml` syntax and environment variable parity with `docs/ENVIRONMENT.md`.
+- [x] Tests pass: `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e`
+- [x] Build succeeds: `npm run build`
+- [x] Manual check: Validate `.github/workflows/ci.yml` syntax and environment variable parity with `docs/ENVIRONMENT.md`.
 
 **Dependencies:** Task 20
 
@@ -678,9 +678,9 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Final Checkpoint: Milestone 1 Complete (After Tasks 20-21)
-- [ ] All acceptance criteria for the 30-day milestone in `docs/ROADMAP.md` and `docs/PRD.md` are met
-- [ ] `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` pass with zero errors
-- [ ] Release evidence (commit SHA, reproduction commands, synthetic fixture version, observed results) is ready for human review before starting Milestone 2 (60-day track)
+- [x] All acceptance criteria for the 30-day milestone in `docs/ROADMAP.md` and `docs/PRD.md` are met
+- [x] `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:e2e` pass with zero errors
+- [x] Release evidence (commit SHA, reproduction commands, synthetic fixture version, observed results) is ready for human review before starting Milestone 2 (60-day track)
 
 ---
 
