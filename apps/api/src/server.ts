@@ -9,6 +9,8 @@ import { createSessionAuthMiddleware } from './middleware/session-auth.js';
 import { createWorkspaceGuardMiddleware } from './middleware/workspace-guard.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createAuthService } from './modules/identity/auth.service.js';
+import { createMembershipRouter } from './modules/identity/membership.routes.js';
+import { createMembershipService } from './modules/identity/membership.service.js';
 import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
 import { createWorkspaceService } from './modules/identity/workspace.service.js';
 
@@ -21,6 +23,9 @@ const authService = createAuthService({
   sessionTtlHours: env.SESSION_TTL_HOURS,
 });
 const workspaceService = createWorkspaceService({
+  db: dbClient.db,
+});
+const membershipService = createMembershipService({
   db: dbClient.db,
 });
 const requireSession = createSessionAuthMiddleware({
@@ -70,6 +75,9 @@ const app = createApp({
         workspaceService,
         requireSession,
         requireWorkspaceMember: workspaceMemberGuard,
+        registerWorkspaceRoutes: (scopedRouter) => {
+          scopedRouter.use('/members', createMembershipRouter({ membershipService }));
+        },
       }),
     );
   },

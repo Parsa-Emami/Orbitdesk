@@ -41,3 +41,39 @@ export type CreateWorkspaceResponse = z.infer<typeof createWorkspaceResponseSche
 export const createWorkspaceSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
   createWorkspaceResponseSchema,
 );
+
+export const workspaceMemberParamsSchema = z.object({
+  workspaceId: z.string().uuid(),
+  userId: z.string().uuid(),
+});
+export type WorkspaceMemberParams = z.infer<typeof workspaceMemberParamsSchema>;
+
+export const workspaceMemberSchema = z.object({
+  userId: z.string().uuid(),
+  displayName: z.string().min(1),
+  email: z.string().email(),
+  role: workspaceRoleSchema,
+  joinedAt: z.string().datetime(),
+});
+export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
+
+export const listWorkspaceMembersResponseSchema = z.object({
+  members: z.array(workspaceMemberSchema),
+});
+export type ListWorkspaceMembersResponse = z.infer<typeof listWorkspaceMembersResponseSchema>;
+export const listWorkspaceMembersSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
+  listWorkspaceMembersResponseSchema,
+);
+
+export const updateMemberRoleRequestSchema = z.object({
+  role: workspaceRoleSchema,
+});
+export type UpdateMemberRoleRequest = z.infer<typeof updateMemberRoleRequestSchema>;
+
+export const updateMemberRoleResponseSchema = z.object({
+  member: workspaceMemberSchema,
+});
+export type UpdateMemberRoleResponse = z.infer<typeof updateMemberRoleResponseSchema>;
+export const updateMemberRoleSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
+  updateMemberRoleResponseSchema,
+);
