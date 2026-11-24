@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { RequestHandler } from 'express';
 import type { Logger } from 'pino';
+import { sanitizeRequestPath } from '../lib/logger.js';
 
 const VALID_REQUEST_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -26,7 +27,7 @@ export function requestContextMiddleware(logger: Logger): RequestHandler {
       req.log.info(
         {
           method: req.method,
-          path: req.originalUrl,
+          path: sanitizeRequestPath(req.originalUrl),
           status: res.statusCode,
           durationMs: Math.round(durationMs * 100) / 100,
         },

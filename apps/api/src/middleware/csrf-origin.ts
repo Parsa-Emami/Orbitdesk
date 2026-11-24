@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { AppError } from '../lib/errors.js';
+import { sanitizeRequestPath } from '../lib/logger.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -46,7 +47,7 @@ export function createCsrfOriginMiddleware(deps: CsrfOriginDependencies): Reques
         {
           event: 'security.csrf_origin_mismatch',
           method: req.method,
-          path: req.originalUrl,
+          path: sanitizeRequestPath(req.originalUrl),
         },
         'csrf origin check rejected request',
       );

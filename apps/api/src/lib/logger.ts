@@ -17,7 +17,13 @@ const REDACT_PATHS = [
   'tokenHash',
   'token_hash',
   'sessionToken',
+  'invitationToken',
+  'inviteUrl',
 ];
+
+export function sanitizeRequestPath(rawPath: string): string {
+  return rawPath.replace(/\/api\/invitations\/[^/?#]+/g, '/api/invitations/[REDACTED]');
+}
 
 export function createLogger(options: CreateLoggerOptions = {}): Logger {
   const pinoOptions = {

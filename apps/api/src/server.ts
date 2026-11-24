@@ -9,6 +9,11 @@ import { createSessionAuthMiddleware } from './middleware/session-auth.js';
 import { createWorkspaceGuardMiddleware } from './middleware/workspace-guard.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createAuthService } from './modules/identity/auth.service.js';
+import {
+  createInvitationAcceptRouter,
+  createWorkspaceInvitationRouter,
+} from './modules/identity/invitation.routes.js';
+import { createInvitationService } from './modules/identity/invitation.service.js';
 import { createMembershipRouter } from './modules/identity/membership.routes.js';
 import { createMembershipService } from './modules/identity/membership.service.js';
 import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
@@ -26,6 +31,9 @@ const workspaceService = createWorkspaceService({
   db: dbClient.db,
 });
 const membershipService = createMembershipService({
+  db: dbClient.db,
+});
+const invitationService = createInvitationService({
   db: dbClient.db,
 });
 const requireSession = createSessionAuthMiddleware({
@@ -46,6 +54,12 @@ const registerRateLimiter = createRateLimitMiddleware({
   keyPrefix: 'ratelimit:auth:register',
   windowMs: 15 * 60 * 1000,
   maxRequests: 5,
+});
+const invitationAcceptRateLimiter = createRateLimitMiddleware({
+  redis: redisClient.redis,
+  keyPrefix: 'ratelimit:invitations:accept',
+  windowMs: 15 * 60 * 1000,
+  maxRequests: 10,
 });
 
 const app = createApp({
@@ -77,7 +91,23 @@ const app = createApp({
         requireWorkspaceMember: workspaceMemberGuard,
         registerWorkspaceRoutes: (scopedRouter) => {
           scopedRouter.use('/members', createMembershipRouter({ membershipService }));
+          scopedRouter.use(
+            '/invitations',
+            createWorkspaceInvitationRouter({
+              invitationService,
+              includeRawToken: env.NODE_ENV !== 'production',
+            }),
+          );
         },
+      }),
+    );
+
+    expressApp.use(
+      '/api/invitations',
+      createInvitationAcceptRouter({
+        invitationService,
+        requireSession,
+        acceptRateLimiter: invitationAcceptRateLimiter,
       }),
     );
   },
