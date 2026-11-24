@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: orbitdesk
+          POSTGRES_PASSWORD: orbitdesk
+          POSTGRES_DB: orbitdesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U orbitdesk -d orbitdesk"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      CI: true
+      NODE_ENV: test
+      API_PORT: 4000
+      WEB_PORT: 3000
+      INTERNAL_API_ORIGIN: http://localhost:4000
+      ALLOWED_ORIGINS: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_ENV: test
+      DATABASE_URL: postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk
+      REDIS_URL: redis://127.0.0.1:6379
+      SESSION_COOKIE_NAME: orbitdesk_session
+      SESSION_COOKIE_SECRET: ci-only-change-me-32-bytes-minimum-secret
+      SESSION_TTL_HOURS: 168
+      EMAIL_TRANSPORT: stub
+      SES_FROM_EMAIL: no-reply@orbitdesk.local
+      STORAGE_DRIVER: stub
+      S3_BUCKET_NAME: orbitdesk-ci-attachments
+      S3_REGION: us-east-1
+      OTEL_SERVICE_NAME: orbitdesk-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://localhost:4318
+      LOG_LEVEL: warn
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint and format check
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run database migrations
+        run: npm run db:migrate --workspace=@orbitdesk/api
+
+      - name: Seed database
+        run: npx tsx db/seeds/seed.ts
+
+      - name: Run unit and integration tests
+        run: npm test
+
+      - name: Build workspaces
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
