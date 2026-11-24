@@ -7,6 +7,8 @@ import { parseAllowedOrigins } from './middleware/csrf-origin.js';
 import { createRateLimitMiddleware } from './middleware/rate-limit.js';
 import { createSessionAuthMiddleware } from './middleware/session-auth.js';
 import { createWorkspaceGuardMiddleware } from './middleware/workspace-guard.js';
+import { createAuditRepo } from './modules/identity/audit.repo.js';
+import { createAuditRouter } from './modules/identity/audit.routes.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createAuthService } from './modules/identity/auth.service.js';
 import {
@@ -38,8 +40,10 @@ const membershipService = createMembershipService({
 const invitationService = createInvitationService({
   db: dbClient.db,
 });
+const auditRepo = createAuditRepo(dbClient.db);
 const workItemsService = createWorkItemsService({
   db: dbClient.db,
+  auditRepo,
 });
 const requireSession = createSessionAuthMiddleware({
   db: dbClient.db,
@@ -104,6 +108,7 @@ const app = createApp({
             }),
           );
           scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
+          scopedRouter.use('/audit-entries', createAuditRouter({ auditRepo }));
         },
       }),
     );

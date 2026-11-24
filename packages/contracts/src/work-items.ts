@@ -89,3 +89,51 @@ export type WorkItemDetailResponse = z.infer<typeof workItemDetailResponseSchema
 export const workItemDetailSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
   workItemDetailResponseSchema,
 );
+
+export const updateWorkItemRequestSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(10000).optional(),
+    status: workItemStatusSchema.optional(),
+    priority: workItemPrioritySchema.optional(),
+    assigneeId: z.string().uuid().nullable().optional(),
+    dueAt: z.string().datetime({ offset: true }).nullable().optional(),
+    version: z.number().int().min(1),
+  })
+  .refine(
+    (val) =>
+      val.title !== undefined ||
+      val.description !== undefined ||
+      val.status !== undefined ||
+      val.priority !== undefined ||
+      val.assigneeId !== undefined ||
+      val.dueAt !== undefined,
+    { message: 'At least one mutable field must be provided.' },
+  );
+export type UpdateWorkItemRequest = z.infer<typeof updateWorkItemRequestSchema>;
+
+export const updateWorkItemResponseSchema = z.object({
+  workItem: workItemSchema,
+  auditEntry: auditEntrySchema,
+});
+export type UpdateWorkItemResponse = z.infer<typeof updateWorkItemResponseSchema>;
+export const updateWorkItemSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
+  updateWorkItemResponseSchema,
+);
+
+export const listAuditEntriesQuerySchema = z.object({
+  entityType: auditEntityTypeSchema.optional(),
+  entityId: z.string().uuid().optional(),
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+export type ListAuditEntriesQuery = z.infer<typeof listAuditEntriesQuerySchema>;
+
+export const listAuditEntriesResponseSchema = z.object({
+  items: z.array(auditEntrySchema),
+  nextCursor: z.string().nullable(),
+});
+export type ListAuditEntriesResponse = z.infer<typeof listAuditEntriesResponseSchema>;
+export const listAuditEntriesSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
+  listAuditEntriesResponseSchema,
+);

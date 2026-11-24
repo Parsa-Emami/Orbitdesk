@@ -1,6 +1,13 @@
-import type { AuditEntityType } from '@orbitdesk/contracts';
+import type {
+  AuditEntityType,
+  AuditEntryDto,
+  ListAuditEntriesQuery,
+  ListAuditEntriesResponse,
+} from '@orbitdesk/contracts';
 import type { Kysely } from 'kysely';
+import { z } from 'zod';
 import type { AuditEntryRow, Database } from '../../db/types.js';
+import { AppError } from '../../lib/errors.js';
 
 export interface InsertAuditEntryInput {
   workspaceId: string;
@@ -11,10 +18,16 @@ export interface InsertAuditEntryInput {
   metadata?: Record<string, unknown>;
 }
 
+export interface AuditEntryCursor {
+  createdAt: Date;
+  id: string;
+}
+
 export interface ListAuditEntriesOptions {
-  entityType?: AuditEntityType;
-  entityId?: string;
-  limit?: number;
+  entityType?: AuditEntityType | undefined;
+  entityId?: string | undefined;
+  cursor?: AuditEntryCursor | undefined;
+  limit?: number | undefined;
 }
 
 export interface AuditEntry {
@@ -95,6 +108,16 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
         query = query.where('entity_id', '=', options.entityId);
       }
 
+      if (options.cursor !== undefined) {
+        const { createdAt, id } = options.cursor;
+        query = query.where((eb) =>
+          eb.or([
+            eb('created_at', '<', createdAt),
+            eb.and([eb('created_at', '=', createdAt), eb('id', '<', id)]),
+          ]),
+        );
+      }
+
       const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
       const rows = await query
         .orderBy('created_at', 'desc')
@@ -104,5 +127,76 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
 
       return rows.map(mapAuditEntryRow);
     },
+  };
+}
+
+const auditEntryCursorSchema = z.object({
+  createdAt: z.string().datetime(),
+  id: z.string().uuid(),
+});
+
+function encodeAuditCursor(entry: AuditEntryDto): string {
+  return Buffer.from(
+    JSON.stringify({
+      createdAt: entry.createdAt,
+      id: entry.id,
+    }),
+    'utf8',
+  ).toString('base64url');
+}
+
+function decodeAuditCursor(rawCursor: string): AuditEntryCursor {
+  try {
+    const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
+    const parsed = auditEntryCursorSchema.parse(JSON.parse(decoded));
+    return {
+      createdAt: new Date(parsed.createdAt),
+      id: parsed.id,
+    };
+  } catch {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid pagination cursor.',
+      errors: [{ field: 'cursor', message: 'Invalid pagination cursor.' }],
+    });
+  }
+}
+
+function serializeAuditEntryDto(entry: AuditEntry): AuditEntryDto {
+  return {
+    id: entry.id,
+    workspaceId: entry.workspaceId,
+    actorUserId: entry.actorUserId,
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    action: entry.action,
+    metadata: entry.metadata,
+    createdAt: entry.createdAt.toISOString(),
+  };
+}
+
+export async function listWorkspaceAuditEntriesPage(
+  auditRepo: AuditRepo,
+  workspaceId: string,
+  query: ListAuditEntriesQuery = {},
+): Promise<ListAuditEntriesResponse> {
+  const limit = Math.min(Math.max(query.limit ?? 50, 1), 100);
+  const cursor = query.cursor !== undefined ? decodeAuditCursor(query.cursor) : undefined;
+
+  const rows = await auditRepo.listByWorkspace(workspaceId, {
+    entityType: query.entityType,
+    entityId: query.entityId,
+    cursor,
+    limit: limit + 1,
+  });
+
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const items = pageRows.map(serializeAuditEntryDto);
+  const lastItem = items.at(-1);
+
+  return {
+    items,
+    nextCursor: hasMore && lastItem !== undefined ? encodeAuditCursor(lastItem) : null,
   };
 }

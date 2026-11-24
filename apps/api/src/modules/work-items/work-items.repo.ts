@@ -19,6 +19,15 @@ export interface InsertWorkItemInput {
   dueAt: Date | null;
 }
 
+export interface UpdateWorkItemValues {
+  title: string;
+  description: string;
+  status: WorkItemStatus;
+  priority: WorkItemPriority;
+  assigneeId: string | null;
+  dueAt: Date | null;
+}
+
 export interface ListWorkItemsFilters {
   kind?: WorkItemKind | undefined;
   status?: WorkItemStatus | undefined;
@@ -43,6 +52,13 @@ export interface WorkItemsRepo {
   findById(
     workspaceId: string,
     workItemId: string,
+    executor?: Kysely<Database>,
+  ): Promise<WorkItem | undefined>;
+  updateWithVersion(
+    workspaceId: string,
+    workItemId: string,
+    expectedVersion: number,
+    values: UpdateWorkItemValues,
     executor?: Kysely<Database>,
   ): Promise<WorkItem | undefined>;
   list(workspaceId: string, filters?: ListWorkItemsFilters): Promise<ListWorkItemsResult>;
@@ -163,6 +179,35 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
         .select(WORK_ITEM_PUBLIC_SELECT)
         .where('workspace_id', '=', workspaceId)
         .where('id', '=', workItemId)
+        .executeTakeFirst();
+
+      return row !== undefined ? mapWorkItemRow(row) : undefined;
+    },
+
+    async updateWithVersion(
+      workspaceId: string,
+      workItemId: string,
+      expectedVersion: number,
+      values: UpdateWorkItemValues,
+      executor?: Kysely<Database>,
+    ): Promise<WorkItem | undefined> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .updateTable('work_items')
+        .set({
+          title: values.title,
+          description: values.description,
+          status: values.status,
+          priority: values.priority,
+          assignee_id: values.assigneeId,
+          due_at: values.dueAt,
+          version: sql<number>`version + 1`,
+          updated_at: sql<Date>`now()`,
+        })
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', workItemId)
+        .where('version', '=', expectedVersion)
+        .returning(WORK_ITEM_PUBLIC_SELECT)
         .executeTakeFirst();
 
       return row !== undefined ? mapWorkItemRow(row) : undefined;

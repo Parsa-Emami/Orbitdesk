@@ -2,6 +2,7 @@ import {
   createSuccessEnvelope,
   createWorkItemRequestSchema,
   listWorkItemsQuerySchema,
+  updateWorkItemRequestSchema,
   workItemIdParamsSchema,
 } from '@orbitdesk/contracts';
 import { Router, type Request } from 'express';
@@ -89,6 +90,39 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
         workItemId: req.params['workItemId'],
       });
       const result = await deps.workItemsService.getWorkItemDetail(workspace.id, workItemId);
+      res.status(200).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/:workItemId', async (req, res, next) => {
+    try {
+      const { auth, workspace } = requireScopedContext(req);
+      const { workItemId } = workItemIdParamsSchema.parse({
+        workspaceId: workspace.id,
+        workItemId: req.params['workItemId'],
+      });
+      const input = updateWorkItemRequestSchema.parse(req.body);
+      const result = await deps.workItemsService.updateWorkItem(
+        workspace.id,
+        auth.user.id,
+        workItemId,
+        input,
+      );
+
+      req.log.info(
+        {
+          event: 'work_item.updated',
+          workspaceId: workspace.id,
+          actorUserId: auth.user.id,
+          workItemId: result.workItem.id,
+          action: result.auditEntry.action,
+          version: result.workItem.version,
+        },
+        'work item updated',
+      );
+
       res.status(200).json(createSuccessEnvelope(result, req.requestId));
     } catch (err) {
       next(err);
