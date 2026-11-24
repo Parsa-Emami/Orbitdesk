@@ -7,3 +7,5 @@ package-lock.json
 .agents
 *.md
 next-env.d.ts
+playwright-report
+test-results

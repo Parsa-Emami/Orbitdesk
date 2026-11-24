@@ -27,6 +27,8 @@ dist/
 build/
 coverage/
 .next/
+playwright-report/
+test-results/
 
 # AI Agent Memory, Graphify & Google AI Studio local artifacts
 graphify-out/

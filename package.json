@@ -14,14 +14,16 @@
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run",
     "test:security": "npm run test:security --workspaces --if-present",
-    "test:e2e": "npm run test:e2e --workspaces --if-present",
+    "test:e2e": "playwright test",
     "test:load": "npm run test:load --workspaces --if-present",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.65.1",
     "eslint": "^9.22.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-jsx-a11y": "^6.10.2",

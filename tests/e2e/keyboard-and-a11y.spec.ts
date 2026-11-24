@@ -1,0 +1,94 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { ACME_USERS, loginViaUi } from './helpers.js';
+
+const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+async function expectZeroA11yViolations(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+}
+
+async function tabToButton(page: Page, accessibleName: string, maxTabs = 30): Promise<void> {
+  for (let i = 0; i < maxTabs; i += 1) {
+    await page.keyboard.press('Tab');
+    const focusedText = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      return el?.textContent?.trim() ?? '';
+    });
+    if (focusedText === accessibleName) {
+      return;
+    }
+  }
+  throw new Error(`Could not reach button "${accessibleName}" via Tab within ${maxTabs} presses`);
+}
+
+test.describe('Keyboard-Only Navigation & WCAG 2.2 AA Accessibility', () => {
+  test('supports full keyboard dialog/detail/transition flows with zero axe-core AA violations', async ({
+    page,
+  }) => {
+    await loginViaUi(page, ACME_USERS.admin);
+
+    // WCAG 2.2 AA scan on queue page
+    await expectZeroA11yViolations(page);
+
+    // Tab to "New Work Item" trigger and verify focus-visible ring styling
+    await tabToButton(page, 'New Work Item');
+    const triggerClasses = await page.evaluate(
+      () => (document.activeElement as HTMLElement | null)?.className ?? '',
+    );
+    expect(triggerClasses).toContain('focus-visible:ring-2');
+
+    // Open dialog with Enter, then dismiss with Escape and verify focus returns to trigger
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'New Work Item' });
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: 'New Work Item' }).first()).toBeFocused();
+
+    // Reopen with Enter, submit empty title to verify accessible validation
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Create Work Item' }).focus();
+    await page.keyboard.press('Enter');
+
+    const titleInput = dialog.getByLabel('Title');
+    await expect(titleInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(titleInput).toHaveAttribute('aria-describedby', 'work-item-title-error');
+    await expect(titleInput).toBeFocused();
+
+    // Type title via keyboard and submit with Enter
+    const uniqueTitle = `E2E Keyboard Item ${Date.now()}`;
+    await page.keyboard.type(uniqueTitle);
+    await page.keyboard.press('Enter');
+
+    await expect(dialog).toBeHidden();
+    const statusRegion = page.getByRole('status');
+    await expect(statusRegion).toHaveAttribute('aria-live', 'polite');
+    await expect(statusRegion).toContainText(`Created Work Item "${uniqueTitle}".`);
+
+    // Navigate to detail page via keyboard (focus + Enter)
+    const itemLink = page.getByRole('link', { name: uniqueTitle });
+    await itemLink.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page).toHaveURL(/\/w\/acme-ops\/work-items\/[0-9a-f-]+$/i);
+    await expect(page.getByRole('heading', { name: uniqueTitle, level: 1 })).toBeVisible();
+    await expectZeroA11yViolations(page);
+
+    // Transition status via keyboard (focus + Enter)
+    const startButton = page.getByRole('button', { name: 'Start Work' });
+    await startButton.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText('In Progress', { exact: true })).toBeVisible();
+    await expect(page.getByText('v2', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('work_item.status_changed (status: open → in_progress)'),
+    ).toBeVisible();
+
+    await expectZeroA11yViolations(page);
+  });
+});

@@ -84,6 +84,11 @@ export function formatAuditSummary(entry: AuditEntryDto): string {
         parts.push(
           `${field}: ${formatDiffValue(typedDiff.from)} → ${formatDiffValue(typedDiff.to)}`,
         );
+      } else if (typeof diff === 'object' && diff !== null && 'previous' in diff && 'new' in diff) {
+        const typedDiff = diff as { previous?: unknown; new?: unknown };
+        parts.push(
+          `${field}: ${formatDiffValue(typedDiff.previous)} → ${formatDiffValue(typedDiff.new)}`,
+        );
       } else {
         parts.push(`${field}: ${formatDiffValue(diff)}`);
       }

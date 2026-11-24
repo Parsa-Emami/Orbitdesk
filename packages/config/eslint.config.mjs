@@ -11,6 +11,8 @@ export default [
       '**/.next/**',
       '**/coverage/**',
       '**/next-env.d.ts',
+      '**/playwright-report/**',
+      '**/test-results/**',
     ],
   },
   js.configs.recommended,

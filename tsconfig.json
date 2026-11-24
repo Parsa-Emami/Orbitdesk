@@ -5,6 +5,13 @@
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["packages/**/*.ts", "packages/**/*.tsx", "apps/**/*.ts", "apps/**/*.tsx"],
+  "include": [
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "playwright.config.ts",
+    "tests/e2e/**/*.ts"
+  ],
   "exclude": ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts"]
 }
