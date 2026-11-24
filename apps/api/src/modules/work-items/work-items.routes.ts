@@ -1,0 +1,99 @@
+import {
+  createSuccessEnvelope,
+  createWorkItemRequestSchema,
+  listWorkItemsQuerySchema,
+  workItemIdParamsSchema,
+} from '@orbitdesk/contracts';
+import { Router, type Request } from 'express';
+import { AppError } from '../../lib/errors.js';
+import type {
+  AuthenticatedContext,
+  MembershipContext,
+  WorkspaceContext,
+} from '../../types/express.d.js';
+import type { WorkItemsService } from './work-items.service.js';
+
+export interface WorkItemsRouterDependencies {
+  workItemsService: WorkItemsService;
+}
+
+interface ScopedRequestContext {
+  auth: AuthenticatedContext;
+  workspace: WorkspaceContext;
+  membership: MembershipContext;
+}
+
+function requireScopedContext(req: Request): ScopedRequestContext {
+  const auth = req.auth;
+  if (auth === undefined) {
+    throw new AppError({
+      code: 'UNAUTHENTICATED',
+      detail: 'Authentication is required.',
+    });
+  }
+
+  const workspace = req.workspace;
+  const membership = req.membership;
+  if (workspace === undefined || membership === undefined) {
+    throw new AppError({
+      code: 'WORKSPACE_ACCESS_DENIED',
+      detail: 'You do not have access to this workspace.',
+    });
+  }
+
+  return { auth, workspace, membership };
+}
+
+export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router {
+  const router = Router({ mergeParams: true });
+
+  router.get('/', async (req, res, next) => {
+    try {
+      const { workspace } = requireScopedContext(req);
+      const query = listWorkItemsQuerySchema.parse(req.query);
+      const result = await deps.workItemsService.listWorkItems(workspace.id, query);
+      res.status(200).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/', async (req, res, next) => {
+    try {
+      const { auth, workspace } = requireScopedContext(req);
+      const input = createWorkItemRequestSchema.parse(req.body);
+      const result = await deps.workItemsService.createWorkItem(workspace.id, auth.user.id, input);
+
+      req.log.info(
+        {
+          event: 'work_item.created',
+          workspaceId: workspace.id,
+          actorUserId: auth.user.id,
+          workItemId: result.workItem.id,
+          kind: result.workItem.kind,
+        },
+        'work item created',
+      );
+
+      res.status(201).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/:workItemId', async (req, res, next) => {
+    try {
+      const { workspace } = requireScopedContext(req);
+      const { workItemId } = workItemIdParamsSchema.parse({
+        workspaceId: workspace.id,
+        workItemId: req.params['workItemId'],
+      });
+      const result = await deps.workItemsService.getWorkItemDetail(workspace.id, workItemId);
+      res.status(200).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

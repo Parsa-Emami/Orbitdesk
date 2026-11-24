@@ -18,6 +18,8 @@ import { createMembershipRouter } from './modules/identity/membership.routes.js'
 import { createMembershipService } from './modules/identity/membership.service.js';
 import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
 import { createWorkspaceService } from './modules/identity/workspace.service.js';
+import { createWorkItemsRouter } from './modules/work-items/work-items.routes.js';
+import { createWorkItemsService } from './modules/work-items/work-items.service.js';
 
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, service: env.OTEL_SERVICE_NAME });
@@ -34,6 +36,9 @@ const membershipService = createMembershipService({
   db: dbClient.db,
 });
 const invitationService = createInvitationService({
+  db: dbClient.db,
+});
+const workItemsService = createWorkItemsService({
   db: dbClient.db,
 });
 const requireSession = createSessionAuthMiddleware({
@@ -98,6 +103,7 @@ const app = createApp({
               includeRawToken: env.NODE_ENV !== 'production',
             }),
           );
+          scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
         },
       }),
     );

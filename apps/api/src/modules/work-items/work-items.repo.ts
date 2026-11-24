@@ -1,0 +1,247 @@
+import type {
+  WorkItem,
+  WorkItemKind,
+  WorkItemPriority,
+  WorkItemStatus,
+} from '@orbitdesk/contracts';
+import { sql, type Kysely } from 'kysely';
+import { z } from 'zod';
+import type { Database, WorkItemRow } from '../../db/types.js';
+import { AppError } from '../../lib/errors.js';
+
+export interface InsertWorkItemInput {
+  kind: WorkItemKind;
+  title: string;
+  description: string;
+  priority: WorkItemPriority;
+  requesterId: string;
+  assigneeId: string | null;
+  dueAt: Date | null;
+}
+
+export interface ListWorkItemsFilters {
+  kind?: WorkItemKind | undefined;
+  status?: WorkItemStatus | undefined;
+  assigneeId?: string | undefined;
+  requesterId?: string | undefined;
+  q?: string | undefined;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+}
+
+export interface ListWorkItemsResult {
+  items: WorkItem[];
+  nextCursor: string | null;
+}
+
+export interface WorkItemsRepo {
+  insert(
+    workspaceId: string,
+    input: InsertWorkItemInput,
+    executor?: Kysely<Database>,
+  ): Promise<WorkItem>;
+  findById(
+    workspaceId: string,
+    workItemId: string,
+    executor?: Kysely<Database>,
+  ): Promise<WorkItem | undefined>;
+  list(workspaceId: string, filters?: ListWorkItemsFilters): Promise<ListWorkItemsResult>;
+  isWorkspaceMember(
+    workspaceId: string,
+    userId: string,
+    executor?: Kysely<Database>,
+  ): Promise<boolean>;
+}
+
+type WorkItemPublicRow = Omit<WorkItemRow, 'search_vector'>;
+
+const WORK_ITEM_PUBLIC_SELECT = [
+  'id',
+  'workspace_id',
+  'kind',
+  'status',
+  'priority',
+  'title',
+  'description',
+  'requester_id',
+  'assignee_id',
+  'due_at',
+  'version',
+  'created_at',
+  'updated_at',
+] as const;
+
+const workItemCursorSchema = z.object({
+  updatedAt: z.string().datetime(),
+  id: z.string().uuid(),
+});
+
+function encodeCursor(item: WorkItem): string {
+  return Buffer.from(
+    JSON.stringify({
+      updatedAt: item.updatedAt,
+      id: item.id,
+    }),
+    'utf8',
+  ).toString('base64url');
+}
+
+function decodeCursor(rawCursor: string): { updatedAt: Date; id: string } {
+  try {
+    const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
+    const parsed = workItemCursorSchema.parse(JSON.parse(decoded));
+    return {
+      updatedAt: new Date(parsed.updatedAt),
+      id: parsed.id,
+    };
+  } catch {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      detail: 'Invalid pagination cursor.',
+      errors: [{ field: 'cursor', message: 'Invalid pagination cursor.' }],
+    });
+  }
+}
+
+export function mapWorkItemRow(row: WorkItemPublicRow): WorkItem {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    kind: row.kind,
+    status: row.status,
+    priority: row.priority,
+    title: row.title,
+    description: row.description,
+    requesterId: row.requester_id,
+    assigneeId: row.assignee_id,
+    dueAt: row.due_at !== null ? row.due_at.toISOString() : null,
+    version: row.version,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+/**
+ * Creates a strictly workspace-scoped repository for work_items (ADR-0005).
+ */
+export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
+  return {
+    async insert(
+      workspaceId: string,
+      input: InsertWorkItemInput,
+      executor?: Kysely<Database>,
+    ): Promise<WorkItem> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .insertInto('work_items')
+        .values({
+          workspace_id: workspaceId,
+          kind: input.kind,
+          status: 'open',
+          priority: input.priority,
+          title: input.title,
+          description: input.description,
+          requester_id: input.requesterId,
+          assignee_id: input.assigneeId,
+          due_at: input.dueAt,
+          version: 1,
+        })
+        .returning(WORK_ITEM_PUBLIC_SELECT)
+        .executeTakeFirstOrThrow();
+
+      return mapWorkItemRow(row);
+    },
+
+    async findById(
+      workspaceId: string,
+      workItemId: string,
+      executor?: Kysely<Database>,
+    ): Promise<WorkItem | undefined> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .selectFrom('work_items')
+        .select(WORK_ITEM_PUBLIC_SELECT)
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', workItemId)
+        .executeTakeFirst();
+
+      return row !== undefined ? mapWorkItemRow(row) : undefined;
+    },
+
+    async list(
+      workspaceId: string,
+      filters: ListWorkItemsFilters = {},
+    ): Promise<ListWorkItemsResult> {
+      const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
+
+      let query = db
+        .selectFrom('work_items')
+        .select(WORK_ITEM_PUBLIC_SELECT)
+        .where('workspace_id', '=', workspaceId);
+
+      if (filters.kind !== undefined) {
+        query = query.where('kind', '=', filters.kind);
+      }
+
+      if (filters.status !== undefined) {
+        query = query.where('status', '=', filters.status);
+      }
+
+      if (filters.assigneeId !== undefined) {
+        query = query.where('assignee_id', '=', filters.assigneeId);
+      }
+
+      if (filters.requesterId !== undefined) {
+        query = query.where('requester_id', '=', filters.requesterId);
+      }
+
+      if (filters.q !== undefined && filters.q.length > 0) {
+        query = query.where(
+          sql<boolean>`search_vector @@ websearch_to_tsquery('english', ${filters.q})`,
+        );
+      }
+
+      if (filters.cursor !== undefined) {
+        const cursor = decodeCursor(filters.cursor);
+        query = query.where((eb) =>
+          eb.or([
+            eb('updated_at', '<', cursor.updatedAt),
+            eb.and([eb('updated_at', '=', cursor.updatedAt), eb('id', '<', cursor.id)]),
+          ]),
+        );
+      }
+
+      const rows = await query
+        .orderBy('updated_at', 'desc')
+        .orderBy('id', 'desc')
+        .limit(limit + 1)
+        .execute();
+
+      const hasMore = rows.length > limit;
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const items = pageRows.map(mapWorkItemRow);
+      const lastItem = items.at(-1);
+
+      return {
+        items,
+        nextCursor: hasMore && lastItem !== undefined ? encodeCursor(lastItem) : null,
+      };
+    },
+
+    async isWorkspaceMember(
+      workspaceId: string,
+      userId: string,
+      executor?: Kysely<Database>,
+    ): Promise<boolean> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .selectFrom('memberships')
+        .select('id')
+        .where('workspace_id', '=', workspaceId)
+        .where('user_id', '=', userId)
+        .executeTakeFirst();
+
+      return row !== undefined;
+    },
+  };
+}
