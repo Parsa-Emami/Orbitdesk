@@ -263,3 +263,130 @@ describe('0001_users_and_sessions migration and schema constraints', () => {
     expect(remainingSessions).toHaveLength(0);
   });
 });
+
+describe('0002_workspaces_memberships_audit migration and schema constraints', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(async () => {
+    dbClient = createDbClient(DATABASE_URL);
+    await runMigrations({ pool: dbClient.pool, migrationsDir: realMigrationsDir });
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0002-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0002-%@example.com'",
+    );
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0002-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0002-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0002_workspaces_memberships_audit.sql idempotently via runner and raw SQL', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0002_workspaces_memberships_audit.sql');
+
+    const sqlText = await readFile(
+      join(realMigrationsDir, '0002_workspaces_memberships_audit.sql'),
+      'utf8',
+    );
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+  });
+
+  it('enforces UNIQUE (workspace_id, user_id) on memberships, UNIQUE (token_hash) on invitations, and check constraints', async () => {
+    const user = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0002-owner@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'Test 0002 Owner',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const workspace = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0002-ws',
+        name: 'Test 0002 Workspace',
+        created_by_user_id: user.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values({
+        workspace_id: workspace.id,
+        user_id: user.id,
+        role: 'owner',
+      })
+      .execute();
+
+    // Duplicate (workspace_id, user_id) fails with 23505
+    await expect(
+      dbClient.db
+        .insertInto('memberships')
+        .values({
+          workspace_id: workspace.id,
+          user_id: user.id,
+          role: 'admin',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // Invalid role fails check constraint 23514
+    await expect(
+      dbClient.pool.query(
+        `INSERT INTO memberships (workspace_id, user_id, role) VALUES ($1, $2, 'superadmin')`,
+        [workspace.id, user.id],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    await dbClient.db
+      .insertInto('invitations')
+      .values({
+        workspace_id: workspace.id,
+        email: 'invitee@example.com',
+        role: 'member',
+        token_hash: 'test-0002-invite-token-hash',
+        invited_by_user_id: user.id,
+        expires_at: expiresAt,
+      })
+      .execute();
+
+    // Duplicate token_hash fails with 23505
+    await expect(
+      dbClient.db
+        .insertInto('invitations')
+        .values({
+          workspace_id: workspace.id,
+          email: 'other@example.com',
+          role: 'admin',
+          token_hash: 'test-0002-invite-token-hash',
+          invited_by_user_id: user.id,
+          expires_at: expiresAt,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // Invalid entity_type on audit_entries fails check constraint 23514
+    await expect(
+      dbClient.pool.query(
+        `INSERT INTO audit_entries (workspace_id, actor_user_id, entity_type, entity_id, action)
+         VALUES ($1, $2, 'invalid_entity', $1, 'test.action')`,
+        [workspace.id, user.id],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+});
