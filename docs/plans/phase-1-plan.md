@@ -58,21 +58,21 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 - [x] **Task 9:** Implement Session Auth Middleware, CSRF Origin Check, Logout, and Redis Rate Limiting
 - [x] **Checkpoint 3:** Server-Side Session Lifecycle & Auth Security
 - [x] **Task 10:** Build Accessible Login and Registration Pages in `apps/web`
-- [ ] **Task 11:** Author SQL Migration `0002_workspaces_memberships_audit.sql` and Audit Entry Repository
-- [ ] **Checkpoint 4:** End-to-End Authentication UI & Tenant Schema Foundation
+- [x] **Task 11:** Author SQL Migration `0002_workspaces_memberships_audit.sql` and Audit Entry Repository
+- [x] **Checkpoint 4:** End-to-End Authentication UI & Tenant Schema Foundation
 
 ### Wave 3: Workspaces, Memberships & Invitations Vertical Slices
-- [ ] **Task 12:** Implement Workspace Creation API and URL-Scoped Workspace Membership Guard
-- [ ] **Task 13:** Implement Membership Listing, Role Updates, Member Removal, and Last-Owner Guard API
-- [ ] **Task 14:** Implement 7-Day Single-Use Invitation Creation, Revocation, and Acceptance API
-- [ ] **Checkpoint 5:** Multi-Tenant Workspace Isolation & Membership Governance
-- [ ] **Task 15:** Build Workspace Layout, Switcher, Onboarding, Invitation Acceptance, and Members UI in `apps/web`
+- [x] **Task 12:** Implement Workspace Creation API and URL-Scoped Workspace Membership Guard
+- [x] **Task 13:** Implement Membership Listing, Role Updates, Member Removal, and Last-Owner Guard API
+- [x] **Task 14:** Implement 7-Day Single-Use Invitation Creation, Revocation, and Acceptance API
+- [x] **Checkpoint 5:** Multi-Tenant Workspace Isolation & Membership Governance
+- [x] **Task 15:** Build Workspace Layout, Switcher, Onboarding, Invitation Acceptance, and Members UI in `apps/web`
 
 ### Wave 4: Core Work Items Lifecycle & Audit History Vertical Slices
-- [ ] **Task 16:** Author SQL Migration `0003_work_items.sql` with Composite Foreign Keys and Multi-Workspace Seed Script
-- [ ] **Task 17:** Implement Work Item Creation, Workspace-Scoped Queue Listing, and Detail API
-- [ ] **Checkpoint 6:** Workspace UI Shell & Core Work Item Persistence
-- [ ] **Task 18:** Implement Work Item Status Transitions, Optimistic Concurrency (`version`), and Audit History API
+- [x] **Task 16:** Author SQL Migration `0003_work_items.sql` with Composite Foreign Keys and Multi-Workspace Seed Script
+- [x] **Task 17:** Implement Work Item Creation, Workspace-Scoped Queue Listing, and Detail API
+- [x] **Checkpoint 6:** Workspace UI Shell & Core Work Item Persistence
+- [x] **Task 18:** Implement Work Item Status Transitions, Optimistic Concurrency (`version`), and Audit History API
 - [ ] **Task 19:** Build Accessible Work Item Queue, Creation Dialog, and Detail/Status/Audit View in `apps/web`
 - [ ] **Checkpoint 7:** Full Work Item Vertical Slice
 
@@ -372,14 +372,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create `db/migrations/0002_workspaces_memberships_audit.sql` defining `workspaces`, `memberships` (with `UNIQUE (workspace_id, user_id)` and `role IN ('owner', 'admin', 'member')`), `invitations`, and append-only `audit_entries` (`docs/DATABASE.md`), update Kysely DB types, and add an `appendAuditEntry` repository helper for transactional audit logging.
 
 **Acceptance criteria:**
-- [ ] Migration `0002_workspaces_memberships_audit.sql` applies cleanly and enforces `UNIQUE (workspace_id, user_id)` on `memberships` and `UNIQUE (token_hash)` on `invitations`.
-- [ ] `audit_entries` repository exposes only `insert` and `listByWorkspace` methods (no `update` or `delete` methods exist).
-- [ ] Kysely types in `apps/api/src/db/types.ts` match all columns and check constraints of the 4 new tables.
+- [x] Migration `0002_workspaces_memberships_audit.sql` applies cleanly and enforces `UNIQUE (workspace_id, user_id)` on `memberships` and `UNIQUE (token_hash)` on `invitations`.
+- [x] `audit_entries` repository exposes only `insert` and `listByWorkspace` methods (no `update` or `delete` methods exist).
+- [x] Kysely types in `apps/api/src/db/types.ts` match all columns and check constraints of the 4 new tables.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/db`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `memberships(workspace_id, user_id)` unique constraint exists for downstream composite foreign keys.
+- [x] Tests pass: `npm test -- apps/api/src/db`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `memberships(workspace_id, user_id)` unique constraint exists for downstream composite foreign keys.
 
 **Dependencies:** Task 7
 
@@ -393,9 +393,9 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 4: After Tasks 10-11 (End-to-End Auth UI & Tenant Schema Foundation)
-- [ ] `db/migrations/0001` and `0002` apply cleanly from scratch
-- [ ] Auth pages build and pass unit/component checks
-- [ ] `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` pass
+- [x] `db/migrations/0001` and `0002` apply cleanly from scratch
+- [x] Auth pages build and pass unit/component checks
+- [x] `npm test`, `npm run lint`, `npm run typecheck`, and `npm run build` pass
 
 ---
 
@@ -404,14 +404,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Define workspace contracts in `packages/contracts/src/workspaces.ts`, implement `POST /api/workspaces` (creating the `Workspace`, initial `Owner` `Membership`, and `Audit Entry` in a single Kysely transaction), update `GET /api/auth/me` to include the user's workspace memberships, and implement the `requireWorkspaceMember` middleware for `/api/workspaces/:workspaceId/*`.
 
 **Acceptance criteria:**
-- [ ] `POST /api/workspaces` atomically inserts the `workspaces` row, an `owner` row in `memberships`, and a `workspace.created` row in `audit_entries`.
-- [ ] `requireWorkspaceMember` queries the caller's live `memberships` row for `:workspaceId` on every request and rejects non-members with `403 WORKSPACE_ACCESS_DENIED`.
-- [ ] Duplicate workspace slugs return `409 DUPLICATE_WORKSPACE_SLUG` in RFC 9457 format.
+- [x] `POST /api/workspaces` atomically inserts the `workspaces` row, an `owner` row in `memberships`, and a `workspace.created` row in `audit_entries`.
+- [x] `requireWorkspaceMember` queries the caller's live `memberships` row for `:workspaceId` on every request and rejects non-members with `403 WORKSPACE_ACCESS_DENIED`.
+- [x] Duplicate workspace slugs return `409 DUPLICATE_WORKSPACE_SLUG` in RFC 9457 format.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/identity/workspace.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm a user from Workspace A receives `403 WORKSPACE_ACCESS_DENIED` when requesting `/api/workspaces/:workspaceBId/members`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/identity/workspace.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm a user from Workspace A receives `403 WORKSPACE_ACCESS_DENIED` when requesting `/api/workspaces/:workspaceBId/members`.
 
 **Dependencies:** Task 9, Task 11
 
@@ -431,14 +431,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Implement `GET /api/workspaces/:workspaceId/members`, `PATCH /api/workspaces/:workspaceId/members/:userId`, and `DELETE /api/workspaces/:workspaceId/members/:userId` in `apps/api/src/modules/identity`. Enforce role hierarchy (`Owner`/`Admin`), write an `Audit Entry` on every change, and enforce the Last-Owner Guard (`409 LAST_OWNER_PROTECTED`) inside a transaction lock.
 
 **Acceptance criteria:**
-- [ ] Attempting to remove or downgrade the sole `Owner` of a workspace fails atomically with `409 LAST_OWNER_PROTECTED`.
-- [ ] When a member's role is downgraded to `member` or their membership is deleted, their immediately subsequent request uses the new/revoked membership state without requiring session logout.
-- [ ] Every role update or member removal records an immutable `Audit Entry` in the same transaction.
+- [x] Attempting to remove or downgrade the sole `Owner` of a workspace fails atomically with `409 LAST_OWNER_PROTECTED`.
+- [x] When a member's role is downgraded to `member` or their membership is deleted, their immediately subsequent request uses the new/revoked membership state without requiring session logout.
+- [x] Every role update or member removal records an immutable `Audit Entry` in the same transaction.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/identity/membership.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `Member` cannot call `PATCH` or `DELETE` on other workspace members (`403 INSUFFICIENT_ROLE`).
+- [x] Tests pass: `npm test -- apps/api/src/modules/identity/membership.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `Member` cannot call `PATCH` or `DELETE` on other workspace members (`403 INSUFFICIENT_ROLE`).
 
 **Dependencies:** Task 12
 
@@ -456,14 +456,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Define invitation contracts in `packages/contracts/src/invitations.ts` and implement `POST /api/workspaces/:workspaceId/invitations`, `DELETE /api/workspaces/:workspaceId/invitations/:invitationId` (revoke), and `POST /api/invitations/:token/accept`. Store only `SHA-256` `token_hash` with a 7-day expiry and verify that the accepting user's email matches `invitation.email`.
 
 **Acceptance criteria:**
-- [ ] Only workspace `Owner` or `Admin` can create or revoke invitations (`Member` receives `403 INSUFFICIENT_ROLE`).
-- [ ] `POST /api/invitations/:token/accept` creates the `Membership`, sets `accepted_at = now()`, and writes an `Audit Entry` in one transaction when the authenticated user's email matches `invitation.email`.
-- [ ] Expired (`> 7 days`), revoked, already-accepted, or email-mismatched tokens are rejected with `422`/`410` RFC 9457 problem responses.
+- [x] Only workspace `Owner` or `Admin` can create or revoke invitations (`Member` receives `403 INSUFFICIENT_ROLE`).
+- [x] `POST /api/invitations/:token/accept` creates the `Membership`, sets `accepted_at = now()`, and writes an `Audit Entry` in one transaction when the authenticated user's email matches `invitation.email`.
+- [x] Expired (`> 7 days`), revoked, already-accepted, or email-mismatched tokens are rejected with `422`/`410` RFC 9457 problem responses.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/identity/invitation.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify accepting an invitation a second time fails with `409`/`422`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/identity/invitation.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify accepting an invitation a second time fails with `409`/`422`.
 
 **Dependencies:** Task 13
 
@@ -478,8 +478,8 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 5: After Tasks 12-14 (Multi-Tenant Workspace Isolation & Membership Governance)
-- [ ] Workspace creation, live membership guard, Last-Owner Guard, role downgrade immediacy, and 7-day invitations pass all integration tests
-- [ ] Every identity mutation records an `Audit Entry` in PostgreSQL
+- [x] Workspace creation, live membership guard, Last-Owner Guard, role downgrade immediacy, and 7-day invitations pass all integration tests
+- [x] Every identity mutation records an `Audit Entry` in PostgreSQL
 
 ---
 
@@ -488,14 +488,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create an accessible Radix `Dialog` wrapper in `packages/ui/src/dialog.tsx` and build the `/workspaces/new` onboarding view, `/invitations/[token]` acceptance view, `/w/[workspaceSlug]/layout.tsx` shell (with keyboard-accessible workspace switcher and navigation), and `/w/[workspaceSlug]/members` management page.
 
 **Acceptance criteria:**
-- [ ] Users with no workspaces can create a workspace at `/workspaces/new` and are routed to `/w/[workspaceSlug]/work-items`.
-- [ ] The workspace header displays the active URL-scoped `Workspace` and `Role`, allows keyboard switching between authorized workspaces, and renders an accessible `"Access Denied"` state on unauthorized `/w/[otherSlug]` routes.
-- [ ] `Owner` and `Admin` can invite members and manage roles on `/w/[workspaceSlug]/members` with accessible dialogs and `role="alert"` error feedback.
+- [x] Users with no workspaces can create a workspace at `/workspaces/new` and are routed to `/w/[workspaceSlug]/work-items`.
+- [x] The workspace header displays the active URL-scoped `Workspace` and `Role`, allows keyboard switching between authorized workspaces, and renders an accessible `"Access Denied"` state on unauthorized `/w/[otherSlug]` routes.
+- [x] `Owner` and `Admin` can invite members and manage roles on `/w/[workspaceSlug]/members` with accessible dialogs and `role="alert"` error feedback.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/ui apps/web`
-- [ ] Build succeeds: `npm run build`
-- [ ] Manual check: Verify opening two tabs on different `/w/[workspaceSlug]` URLs maintains independent workspace context without cross-tab interference.
+- [x] Tests pass: `npm test -- packages/ui apps/web`
+- [x] Build succeeds: `npm run build`
+- [x] Manual check: Verify opening two tabs on different `/w/[workspaceSlug]` URLs maintains independent workspace context without cross-tab interference.
 
 **Dependencies:** Task 10, Task 14
 
@@ -515,14 +515,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Create `db/migrations/0003_work_items.sql` defining the `work_items` table (`kind IN ('request', 'task')`, 6 canonical statuses, `priority`, `version >= 1`, generated `search_vector` `TSVECTOR` + GIN index, `UNIQUE (workspace_id, id)`, and composite foreign keys `(workspace_id, requester_id)` and `(workspace_id, assignee_id)` referencing `memberships(workspace_id, user_id)` per [ADR-0005](../adr/0005-explicit-workspace-scoping-and-composite-fks.md)), update Kysely DB types, and write `db/seeds/seed.ts` for two synthetic workspaces (`acme-ops` and `beta-studio`).
 
 **Acceptance criteria:**
-- [ ] PostgreSQL composite foreign keys reject inserting or updating a `work_items` row whose `requester_id` or `assignee_id` does not belong to the same `workspace_id` in `memberships`.
-- [ ] `work_items` has indexes on `(workspace_id, status, updated_at DESC)`, `(workspace_id, assignee_id, status)`, and `GIN (search_vector)`.
-- [ ] Running the seed script populates deterministic users, memberships, and sample `Request`s and `Task`s across `acme-ops` and `beta-studio`.
+- [x] PostgreSQL composite foreign keys reject inserting or updating a `work_items` row whose `requester_id` or `assignee_id` does not belong to the same `workspace_id` in `memberships`.
+- [x] `work_items` has indexes on `(workspace_id, status, updated_at DESC)`, `(workspace_id, assignee_id, status)`, and `GIN (search_vector)`.
+- [x] Running the seed script populates deterministic users, memberships, and sample `Request`s and `Task`s across `acme-ops` and `beta-studio`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/db`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Run `db/seeds/seed.ts` twice and verify idempotent seeding of both synthetic workspaces.
+- [x] Tests pass: `npm test -- apps/api/src/db`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Run `db/seeds/seed.ts` twice and verify idempotent seeding of both synthetic workspaces.
 
 **Dependencies:** Task 11
 
@@ -540,14 +540,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Define `Work Item` contracts in `packages/contracts/src/work-items.ts` and implement `POST /api/workspaces/:workspaceId/work-items`, `GET /api/workspaces/:workspaceId/work-items` (with `kind`, `status`, `assigneeId`, `requesterId` filters and cursor pagination), and `GET /api/workspaces/:workspaceId/work-items/:workItemId` (returning item details + its `audit_entries`) in `apps/api/src/modules/work-items`.
 
 **Acceptance criteria:**
-- [ ] `POST /api/workspaces/:workspaceId/work-items` creates a `Work Item` (`kind`: `request` | `task`) with `status: "open"`, `version: 1`, and writes a `work_item.created` `Audit Entry` in one transaction.
-- [ ] All repository methods in `work-items.repo.ts` require an explicit `workspaceId` parameter and scope every SQL `WHERE` clause by `workspace_id`.
-- [ ] Requesting or listing work items across workspace boundaries returns `403 WORKSPACE_ACCESS_DENIED` (if not a member) or `404 RESOURCE_NOT_FOUND` (if the `workItemId` belongs to another workspace).
+- [x] `POST /api/workspaces/:workspaceId/work-items` creates a `Work Item` (`kind`: `request` | `task`) with `status: "open"`, `version: 1`, and writes a `work_item.created` `Audit Entry` in one transaction.
+- [x] All repository methods in `work-items.repo.ts` require an explicit `workspaceId` parameter and scope every SQL `WHERE` clause by `workspace_id`.
+- [x] Requesting or listing work items across workspace boundaries returns `403 WORKSPACE_ACCESS_DENIED` (if not a member) or `404 RESOURCE_NOT_FOUND` (if the `workItemId` belongs to another workspace).
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/work-items.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `POST` with a cross-workspace `assigneeId` is rejected with `422`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/work-items.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `POST` with a cross-workspace `assigneeId` is rejected with `422`.
 
 **Dependencies:** Task 12, Task 16
 
@@ -563,9 +563,9 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 ---
 
 ## Checkpoint 6: After Tasks 15-17 (Workspace UI Shell & Core Work Item Persistence)
-- [ ] Composite foreign keys on `work_items` are enforced at the PostgreSQL constraint level
-- [ ] Work item creation, workspace-scoped queue queries, and detail endpoints pass integration tests
-- [ ] Synthetic multi-workspace seed script (`acme-ops` and `beta-studio`) executes cleanly
+- [x] Composite foreign keys on `work_items` are enforced at the PostgreSQL constraint level
+- [x] Work item creation, workspace-scoped queue queries, and detail endpoints pass integration tests
+- [x] Synthetic multi-workspace seed script (`acme-ops` and `beta-studio`) executes cleanly
 
 ---
 
@@ -574,14 +574,14 @@ Phase 1 (Days 1–30) delivers the runnable vertical baseline of Orbitdesk: an `
 **Description:** Implement `PATCH /api/workspaces/:workspaceId/work-items/:workItemId` and `GET /api/workspaces/:workspaceId/audit-entries`. Enforce allowed Milestone 1 lifecycle transitions (`open` → `in_progress` → `completed` and cancellation to `cancelled`; no hard-delete route exists), enforce atomic optimistic concurrency (`UPDATE work_items SET ..., version = version + 1 WHERE workspace_id = $1 AND id = $2 AND version = $3`), and append an `Audit Entry` recording previous and new values inside the same transaction.
 
 **Acceptance criteria:**
-- [ ] Updating a `Work Item` with a stale `version` affects 0 rows, rolls back the transaction, and returns `409 VERSION_CONFLICT` (`application/problem+json`).
-- [ ] Disallowed transitions (e.g., mutating a `cancelled` item back to `in_progress` or bypassing `/submit-approval` to set `in_review` via `PATCH`) return `422 INVALID_STATUS_TRANSITION`.
-- [ ] Every successful update increments `version` by `1` and inserts an `Audit Entry` with the exact field diff in `metadata`.
+- [x] Updating a `Work Item` with a stale `version` affects 0 rows, rolls back the transaction, and returns `409 VERSION_CONFLICT` (`application/problem+json`).
+- [x] Disallowed transitions (e.g., mutating a `cancelled` item back to `in_progress` or bypassing `/submit-approval` to set `in_review` via `PATCH`) return `422 INVALID_STATUS_TRANSITION`.
+- [x] Every successful update increments `version` by `1` and inserts an `Audit Entry` with the exact field diff in `metadata`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/work-items-concurrency.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Execute two concurrent `PATCH` requests with `version: 1` and verify exactly one returns `200` (`version: 2`) and the other returns `409 VERSION_CONFLICT`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/work-items-concurrency.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Execute two concurrent `PATCH` requests with `version: 1` and verify exactly one returns `200` (`version: 2`) and the other returns `409 VERSION_CONFLICT`.
 
 **Dependencies:** Task 17
 
