@@ -6,8 +6,11 @@ import { createLogger } from './lib/logger.js';
 import { parseAllowedOrigins } from './middleware/csrf-origin.js';
 import { createRateLimitMiddleware } from './middleware/rate-limit.js';
 import { createSessionAuthMiddleware } from './middleware/session-auth.js';
+import { createWorkspaceGuardMiddleware } from './middleware/workspace-guard.js';
 import { createAuthRouter } from './modules/identity/auth.routes.js';
 import { createAuthService } from './modules/identity/auth.service.js';
+import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
+import { createWorkspaceService } from './modules/identity/workspace.service.js';
 
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, service: env.OTEL_SERVICE_NAME });
@@ -17,9 +20,15 @@ const authService = createAuthService({
   db: dbClient.db,
   sessionTtlHours: env.SESSION_TTL_HOURS,
 });
+const workspaceService = createWorkspaceService({
+  db: dbClient.db,
+});
 const requireSession = createSessionAuthMiddleware({
   db: dbClient.db,
   cookieName: env.SESSION_COOKIE_NAME,
+});
+const workspaceMemberGuard = createWorkspaceGuardMiddleware({
+  db: dbClient.db,
 });
 const loginRateLimiter = createRateLimitMiddleware({
   redis: redisClient.redis,
@@ -52,6 +61,15 @@ const app = createApp({
         isProduction: env.NODE_ENV === 'production',
         loginRateLimiter,
         registerRateLimiter,
+      }),
+    );
+
+    expressApp.use(
+      '/api/workspaces',
+      createWorkspaceRouter({
+        workspaceService,
+        requireSession,
+        requireWorkspaceMember: workspaceMemberGuard,
       }),
     );
   },

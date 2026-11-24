@@ -10,6 +10,7 @@ import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { AppError } from '../../lib/errors.js';
 import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from './password.js';
+import { listUserWorkspaces as queryUserWorkspaces } from './workspace.service.js';
 
 export function generateSessionToken(): string {
   return randomBytes(32).toString('base64url');
@@ -63,7 +64,8 @@ function isPgUniqueViolation(err: unknown): boolean {
 
 export function createAuthService(deps: AuthServiceDependencies): AuthService {
   const ttlMs = deps.sessionTtlHours * 60 * 60 * 1000;
-  const listUserWorkspaces = deps.listUserWorkspaces ?? (async () => []);
+  const listUserWorkspaces =
+    deps.listUserWorkspaces ?? ((userId: string) => queryUserWorkspaces(deps.db, userId));
 
   return {
     async register(input: RegisterRequest, meta: SessionRequestMetadata): Promise<RegisterResult> {
