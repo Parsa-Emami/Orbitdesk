@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Alert,
+  Badge,
   Button,
   Dialog,
   DialogContent,
@@ -147,5 +148,28 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('Badge', () => {
+  it('renders accessible text label, decorative aria-hidden="true" icon, and variant classes', () => {
+    const cases = [
+      { variant: 'neutral', label: 'Task', expectedClass: 'bg-slate-100' },
+      { variant: 'info', label: 'Open', expectedClass: 'bg-indigo-50' },
+      { variant: 'warning', label: 'In Review', expectedClass: 'bg-amber-50' },
+      { variant: 'success', label: 'Completed', expectedClass: 'bg-green-50' },
+      { variant: 'danger', label: 'Urgent', expectedClass: 'bg-red-50' },
+    ] as const;
+
+    const { rerender } = render(<Badge variant="neutral">Task</Badge>);
+
+    for (const item of cases) {
+      rerender(<Badge variant={item.variant}>{item.label}</Badge>);
+      const badge = screen.getByText(item.label);
+      expect(badge.className).toContain(item.expectedClass);
+      const svg = badge.querySelector('svg');
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    }
   });
 });

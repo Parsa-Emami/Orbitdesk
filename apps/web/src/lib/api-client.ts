@@ -3,20 +3,31 @@ import {
   apiSuccessEnvelopeSchema,
   authResponseSchema,
   createInvitationSuccessEnvelopeSchema,
+  createWorkItemSuccessEnvelopeSchema,
   createWorkspaceSuccessEnvelopeSchema,
+  listAuditEntriesSuccessEnvelopeSchema,
+  listWorkItemsSuccessEnvelopeSchema,
   listWorkspaceInvitationsSuccessEnvelopeSchema,
   listWorkspaceMembersSuccessEnvelopeSchema,
   problemDetailsSchema,
   registerResponseSchema,
   updateMemberRoleSuccessEnvelopeSchema,
+  updateWorkItemSuccessEnvelopeSchema,
+  workItemDetailSuccessEnvelopeSchema,
   type AcceptInvitationResponse,
   type ApiSuccessEnvelope,
   type AuthResponse,
   type AuthWorkspaceSummary,
   type CreateInvitationRequest,
   type CreateInvitationResponse,
+  type CreateWorkItemRequest,
+  type CreateWorkItemResponse,
   type CreateWorkspaceRequest,
   type CreateWorkspaceResponse,
+  type ListAuditEntriesQuery,
+  type ListAuditEntriesResponse,
+  type ListWorkItemsQuery,
+  type ListWorkItemsResponse,
   type ListWorkspaceInvitationsResponse,
   type ListWorkspaceMembersResponse,
   type LoginRequest,
@@ -25,6 +36,9 @@ import {
   type RegisterResponse,
   type UpdateMemberRoleRequest,
   type UpdateMemberRoleResponse,
+  type UpdateWorkItemRequest,
+  type UpdateWorkItemResponse,
+  type WorkItemDetailResponse,
 } from '@orbitdesk/contracts';
 
 export interface ApiClientErrorInit {
@@ -313,6 +327,104 @@ export function acceptInvitation(
   return apiRequest(`/api/invitations/${encodeURIComponent(token)}/accept`, {
     method: 'POST',
     parseEnvelope: (raw) => acceptInvitationSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+function buildQueryString(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) {
+      const str = String(value);
+      if (str.length > 0) {
+        search.set(key, str);
+      }
+    }
+  }
+  const qs = search.toString();
+  return qs.length > 0 ? `?${qs}` : '';
+}
+
+export function listWorkItems(
+  workspaceId: string,
+  query: ListWorkItemsQuery = {},
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListWorkItemsResponse>> {
+  const qs = buildQueryString({
+    kind: query.kind,
+    status: query.status,
+    assigneeId: query.assigneeId,
+    requesterId: query.requesterId,
+    q: query.q,
+    cursor: query.cursor,
+    limit: query.limit,
+  });
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/work-items${qs}`, {
+    method: 'GET',
+    parseEnvelope: (raw) => listWorkItemsSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function createWorkItem(
+  workspaceId: string,
+  input: CreateWorkItemRequest,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<CreateWorkItemResponse>> {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/work-items`, {
+    method: 'POST',
+    body: input,
+    parseEnvelope: (raw) => createWorkItemSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function getWorkItemDetail(
+  workspaceId: string,
+  workItemId: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<WorkItemDetailResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}`,
+    {
+      method: 'GET',
+      parseEnvelope: (raw) => workItemDetailSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function updateWorkItem(
+  workspaceId: string,
+  workItemId: string,
+  input: UpdateWorkItemRequest,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<UpdateWorkItemResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}`,
+    {
+      method: 'PATCH',
+      body: input,
+      parseEnvelope: (raw) => updateWorkItemSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function listAuditEntries(
+  workspaceId: string,
+  query: ListAuditEntriesQuery = {},
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListAuditEntriesResponse>> {
+  const qs = buildQueryString({
+    entityType: query.entityType,
+    entityId: query.entityId,
+    cursor: query.cursor,
+    limit: query.limit,
+  });
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/audit-entries${qs}`, {
+    method: 'GET',
+    parseEnvelope: (raw) => listAuditEntriesSuccessEnvelopeSchema.parse(raw),
     fetchImpl,
   });
 }
