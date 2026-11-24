@@ -2,7 +2,17 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Alert, Button, FormField } from './index.js';
+import {
+  Alert,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  FormField,
+} from './index.js';
 
 afterEach(() => {
   cleanup();
@@ -101,5 +111,41 @@ describe('FormField', () => {
 
     inputRef.current?.focus();
     expect(document.activeElement).toBe(input);
+  });
+});
+
+describe('Dialog', () => {
+  it('opens from trigger, exposes accessible title/description and focus-visible close, and closes on Escape or close click', () => {
+    render(
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button>Invite member</Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Invite workspace member</DialogTitle>
+            <DialogDescription>Send a 7-day invitation link.</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>,
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite member' }));
+    const dialog = screen.getByRole('dialog', { name: 'Invite workspace member' });
+    expect(dialog).toBeTruthy();
+    expect(screen.getByText('Send a 7-day invitation link.')).toBeTruthy();
+
+    const closeButton = screen.getByRole('button', { name: 'Close dialog' });
+    expect(closeButton.className).toContain('focus-visible:ring-2');
+
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite member' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

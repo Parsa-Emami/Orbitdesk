@@ -1,15 +1,30 @@
 import {
+  acceptInvitationSuccessEnvelopeSchema,
   apiSuccessEnvelopeSchema,
   authResponseSchema,
+  createInvitationSuccessEnvelopeSchema,
+  createWorkspaceSuccessEnvelopeSchema,
+  listWorkspaceInvitationsSuccessEnvelopeSchema,
+  listWorkspaceMembersSuccessEnvelopeSchema,
   problemDetailsSchema,
   registerResponseSchema,
+  updateMemberRoleSuccessEnvelopeSchema,
+  type AcceptInvitationResponse,
   type ApiSuccessEnvelope,
   type AuthResponse,
   type AuthWorkspaceSummary,
+  type CreateInvitationRequest,
+  type CreateInvitationResponse,
+  type CreateWorkspaceRequest,
+  type CreateWorkspaceResponse,
+  type ListWorkspaceInvitationsResponse,
+  type ListWorkspaceMembersResponse,
   type LoginRequest,
   type ProblemFieldError,
   type RegisterRequest,
   type RegisterResponse,
+  type UpdateMemberRoleRequest,
+  type UpdateMemberRoleResponse,
 } from '@orbitdesk/contracts';
 
 export interface ApiClientErrorInit {
@@ -72,61 +87,87 @@ function parseRetryAfterHeader(value: string | null): number | undefined {
   return Number.parseInt(trimmed, 10);
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions<T>,
-): Promise<ApiSuccessEnvelope<T>> {
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+async function parseErrorResponse(response: Response): Promise<ApiClientError> {
+  const retryAfterSeconds = parseRetryAfterHeader(response.headers.get('Retry-After'));
+  let rawBody: unknown = null;
+  try {
+    rawBody = await response.json();
+  } catch {
+    rawBody = null;
+  }
+
+  const parsedProblem = problemDetailsSchema.safeParse(rawBody);
+  if (parsedProblem.success) {
+    return new ApiClientError({
+      status: parsedProblem.data.status,
+      code: parsedProblem.data.code,
+      title: parsedProblem.data.title,
+      detail: parsedProblem.data.detail,
+      requestId: parsedProblem.data.requestId,
+      errors: parsedProblem.data.errors,
+      retryAfterSeconds,
+    });
+  }
+
+  return new ApiClientError({
+    status: response.status,
+    code: 'INTERNAL_SERVER_ERROR',
+    title: 'Request Failed',
+    detail: 'Unable to complete the request. Please try again.',
+    retryAfterSeconds,
+  });
+}
+
+function buildFetchInit(method: string, body?: unknown): RequestInit {
   const headers: Record<string, string> = {
     Accept: 'application/json, application/problem+json',
   };
 
   const init: RequestInit = {
-    method: options.method ?? 'GET',
+    method,
     credentials: 'include',
     headers,
   };
 
-  if (options.body !== undefined) {
+  if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
-    init.body = JSON.stringify(options.body);
+    init.body = JSON.stringify(body);
   }
 
-  const response = await fetchFn(path, init);
+  return init;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions<T>,
+): Promise<ApiSuccessEnvelope<T>> {
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const response = await fetchFn(path, buildFetchInit(options.method ?? 'GET', options.body));
 
   if (!response.ok) {
-    const retryAfterSeconds = parseRetryAfterHeader(response.headers.get('Retry-After'));
-    let rawBody: unknown = null;
-    try {
-      rawBody = await response.json();
-    } catch {
-      rawBody = null;
-    }
-
-    const parsedProblem = problemDetailsSchema.safeParse(rawBody);
-    if (parsedProblem.success) {
-      throw new ApiClientError({
-        status: parsedProblem.data.status,
-        code: parsedProblem.data.code,
-        title: parsedProblem.data.title,
-        detail: parsedProblem.data.detail,
-        requestId: parsedProblem.data.requestId,
-        errors: parsedProblem.data.errors,
-        retryAfterSeconds,
-      });
-    }
-
-    throw new ApiClientError({
-      status: response.status,
-      code: 'INTERNAL_SERVER_ERROR',
-      title: 'Request Failed',
-      detail: 'Unable to complete the request. Please try again.',
-      retryAfterSeconds,
-    });
+    throw await parseErrorResponse(response);
   }
 
   const rawBody: unknown = await response.json();
   return options.parseEnvelope(rawBody);
+}
+
+export interface ApiVoidRequestOptions {
+  method?: 'POST' | 'DELETE';
+  body?: unknown;
+  fetchImpl?: typeof fetch | undefined;
+}
+
+export async function apiVoidRequest(
+  path: string,
+  options: ApiVoidRequestOptions = {},
+): Promise<void> {
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const response = await fetchFn(path, buildFetchInit(options.method ?? 'POST', options.body));
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
 }
 
 const loginEnvelopeSchema = apiSuccessEnvelopeSchema(authResponseSchema);
@@ -152,6 +193,126 @@ export function registerUser(
     method: 'POST',
     body: input,
     parseEnvelope: (raw) => registerEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function getCurrentAuth(
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<AuthResponse>> {
+  return apiRequest('/api/auth/me', {
+    method: 'GET',
+    parseEnvelope: (raw) => loginEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function logoutUser(fetchImpl?: typeof fetch): Promise<void> {
+  return apiVoidRequest('/api/auth/logout', {
+    method: 'POST',
+    fetchImpl,
+  });
+}
+
+export function createWorkspace(
+  input: CreateWorkspaceRequest,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<CreateWorkspaceResponse>> {
+  return apiRequest('/api/workspaces', {
+    method: 'POST',
+    body: input,
+    parseEnvelope: (raw) => createWorkspaceSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function listWorkspaceMembers(
+  workspaceId: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListWorkspaceMembersResponse>> {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/members`, {
+    method: 'GET',
+    parseEnvelope: (raw) => listWorkspaceMembersSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function updateWorkspaceMemberRole(
+  workspaceId: string,
+  userId: string,
+  input: UpdateMemberRoleRequest,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<UpdateMemberRoleResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: 'PATCH',
+      body: input,
+      parseEnvelope: (raw) => updateMemberRoleSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function removeWorkspaceMember(
+  workspaceId: string,
+  userId: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  return apiVoidRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`,
+    {
+      method: 'DELETE',
+      fetchImpl,
+    },
+  );
+}
+
+export function listWorkspaceInvitations(
+  workspaceId: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListWorkspaceInvitationsResponse>> {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invitations`, {
+    method: 'GET',
+    parseEnvelope: (raw) => listWorkspaceInvitationsSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function createWorkspaceInvitation(
+  workspaceId: string,
+  input: CreateInvitationRequest,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<CreateInvitationResponse>> {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/invitations`, {
+    method: 'POST',
+    body: input,
+    parseEnvelope: (raw) => createInvitationSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function revokeWorkspaceInvitation(
+  workspaceId: string,
+  invitationId: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  return apiVoidRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/invitations/${encodeURIComponent(invitationId)}`,
+    {
+      method: 'DELETE',
+      fetchImpl,
+    },
+  );
+}
+
+export function acceptInvitation(
+  token: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<AcceptInvitationResponse>> {
+  return apiRequest(`/api/invitations/${encodeURIComponent(token)}/accept`, {
+    method: 'POST',
+    parseEnvelope: (raw) => acceptInvitationSuccessEnvelopeSchema.parse(raw),
     fetchImpl,
   });
 }
