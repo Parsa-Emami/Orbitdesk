@@ -1,4 +1,10 @@
-import type { AuditEntityType, WorkspaceRole } from '@orbitdesk/contracts';
+import type {
+  AuditEntityType,
+  WorkItemKind,
+  WorkItemPriority,
+  WorkItemStatus,
+  WorkspaceRole,
+} from '@orbitdesk/contracts';
 import type { ColumnType, Generated, Insertable, Selectable, Updateable } from 'kysely';
 
 export interface SchemaMigrationsTable {
@@ -93,6 +99,27 @@ export type AuditEntryRow = Selectable<AuditEntriesTable>;
 export type NewAuditEntry = Insertable<AuditEntriesTable>;
 export type AuditEntryUpdate = Updateable<AuditEntriesTable>;
 
+export interface WorkItemsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  kind: WorkItemKind;
+  status: Generated<WorkItemStatus>;
+  priority: Generated<WorkItemPriority>;
+  title: string;
+  description: Generated<string>;
+  requester_id: string;
+  assignee_id: ColumnType<string | null, string | null | undefined, string | null>;
+  due_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  version: Generated<number>;
+  search_vector: ColumnType<string, never, never>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export type WorkItemRow = Selectable<WorkItemsTable>;
+export type NewWorkItem = Insertable<WorkItemsTable>;
+export type WorkItemUpdate = Updateable<WorkItemsTable>;
+
 export interface Database {
   schema_migrations: SchemaMigrationsTable;
   users: UsersTable;
@@ -101,4 +128,5 @@ export interface Database {
   memberships: MembershipsTable;
   invitations: InvitationsTable;
   audit_entries: AuditEntriesTable;
+  work_items: WorkItemsTable;
 }

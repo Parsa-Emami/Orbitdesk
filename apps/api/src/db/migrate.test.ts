@@ -10,6 +10,7 @@ import { createApp } from '../app.js';
 import { createDbClient, type DbClient } from './client.js';
 import { runMigrations } from './migrate.js';
 import { createRedisClient, type RedisClient } from './redis.js';
+import { seedDatabase } from './seed.js';
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ?? 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
@@ -388,5 +389,181 @@ describe('0002_workspaces_memberships_audit migration and schema constraints', (
         [workspace.id, user.id],
       ),
     ).rejects.toMatchObject({ code: '23514' });
+  });
+});
+
+describe('0003_work_items migration, composite FKs, indexes, and idempotent seed', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(async () => {
+    dbClient = createDbClient(DATABASE_URL);
+    await runMigrations({ pool: dbClient.pool, migrationsDir: realMigrationsDir });
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0003-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0003-%@example.com'",
+    );
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0003-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0003-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0003_work_items.sql idempotently and exposes required indexes', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0003_work_items.sql');
+
+    const sqlText = await readFile(join(realMigrationsDir, '0003_work_items.sql'), 'utf8');
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+
+    const indexResult = await dbClient.pool.query<{ indexname: string; indexdef: string }>(
+      `
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'work_items'
+      `,
+    );
+
+    const byName = new Map(indexResult.rows.map((r) => [r.indexname, r.indexdef]));
+    expect(byName.get('work_items_workspace_status_updated_idx')).toContain(
+      '(workspace_id, status, updated_at DESC)',
+    );
+    expect(byName.get('work_items_workspace_assignee_status_idx')).toContain(
+      '(workspace_id, assignee_id, status)',
+    );
+    expect(byName.get('work_items_search_vector_gin_idx')).toContain('USING gin (search_vector)');
+  });
+
+  it('enforces composite FKs on requester_id and assignee_id against memberships(workspace_id, user_id)', async () => {
+    const userA = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0003-a@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User A',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const userB = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0003-b@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User B',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws1 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0003-ws1',
+        name: 'WS 1',
+        created_by_user_id: userA.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws2 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0003-ws2',
+        name: 'WS 2',
+        created_by_user_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values([
+        { workspace_id: ws1.id, user_id: userA.id, role: 'owner' },
+        { workspace_id: ws2.id, user_id: userB.id, role: 'owner' },
+      ])
+      .execute();
+
+    // Valid work item with null assignee_id succeeds
+    const validItem = await dbClient.db
+      .insertInto('work_items')
+      .values({
+        workspace_id: ws1.id,
+        kind: 'request',
+        title: 'Valid item',
+        requester_id: userA.id,
+        assignee_id: null,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    // Cross-workspace requester_id rejected (23503)
+    await expect(
+      dbClient.db
+        .insertInto('work_items')
+        .values({
+          workspace_id: ws1.id,
+          kind: 'task',
+          title: 'Cross-tenant requester',
+          requester_id: userB.id,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+
+    // Cross-workspace assignee_id on insert rejected (23503)
+    await expect(
+      dbClient.db
+        .insertInto('work_items')
+        .values({
+          workspace_id: ws1.id,
+          kind: 'task',
+          title: 'Cross-tenant assignee',
+          requester_id: userA.id,
+          assignee_id: userB.id,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+
+    // Cross-workspace assignee_id on update rejected (23503)
+    await expect(
+      dbClient.db
+        .updateTable('work_items')
+        .set({ assignee_id: userB.id })
+        .where('id', '=', validItem.id)
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('seeds acme-ops and beta-studio idempotently when run twice', async () => {
+    await seedDatabase(dbClient.db);
+    await seedDatabase(dbClient.db);
+
+    const seededWorkspaces = await dbClient.db
+      .selectFrom('workspaces')
+      .select(['id', 'slug'])
+      .where('slug', 'in', ['acme-ops', 'beta-studio'])
+      .execute();
+    expect(seededWorkspaces).toHaveLength(2);
+
+    const wsIds = seededWorkspaces.map((w) => w.id);
+    const items = await dbClient.db
+      .selectFrom('work_items')
+      .select(['id', 'workspace_id', 'kind'])
+      .where('workspace_id', 'in', wsIds)
+      .execute();
+
+    expect(items).toHaveLength(5);
+    expect(items.some((i) => i.kind === 'request')).toBe(true);
+    expect(items.some((i) => i.kind === 'task')).toBe(true);
   });
 });
