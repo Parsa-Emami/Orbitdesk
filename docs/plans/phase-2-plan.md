@@ -34,7 +34,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ## Task List Summary
 
 ### Wave 1: Transactional Outbox, BullMQ Worker & Notifications
-- [ ] **Task 1:** Author SQL Migration `0004_outbox_and_notifications.sql` and Kysely Types
+- [x] **Task 1:** Author SQL Migration `0004_outbox_and_notifications.sql` and Kysely Types
 - [ ] **Task 2:** Implement Transactional Outbox Repository, `EmailAdapter` Stub, and BullMQ Worker Entrypoint (`apps/api/src/worker.ts`)
 - [ ] **Task 3:** Implement Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and Wire Invitation Outbox Event
 - [ ] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
@@ -79,14 +79,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Create sequential SQL migration `db/migrations/0004_outbox_and_notifications.sql` defining `outbox_events` and `notifications` with workspace foreign keys, unique `idempotency_key` constraints, partial polling index on `outbox_events (status, available_at) WHERE status IN ('pending', 'failed')`, and unread feed index on `notifications (workspace_id, recipient_user_id, read_at, created_at DESC)`. Update Kysely DB types in `apps/api/src/db/types.ts` and add notification Zod contracts in `packages/contracts/src/notifications.ts`.
 
 **Acceptance criteria:**
-- [ ] `npm run db:migrate --workspace=@orbitdesk/api` applies `0004_outbox_and_notifications.sql` idempotently on a clean PostgreSQL 16 database.
-- [ ] Both `outbox_events.idempotency_key` and `notifications.idempotency_key` enforce `UNIQUE NOT NULL` at the database level.
-- [ ] Kysely types and `packages/contracts/src/notifications.ts` schemas compile cleanly under strict TypeScript.
+- [x] `npm run db:migrate --workspace=@orbitdesk/api` applies `0004_outbox_and_notifications.sql` idempotently on a clean PostgreSQL 16 database.
+- [x] Both `outbox_events.idempotency_key` and `notifications.idempotency_key` enforce `UNIQUE NOT NULL` at the database level.
+- [x] Kysely types and `packages/contracts/src/notifications.ts` schemas compile cleanly under strict TypeScript.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/db/migrate.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify indexes exist in PostgreSQL via `\d outbox_events` and `\d notifications`.
+- [x] Tests pass: `npm test -- apps/api/src/db/migrate.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify indexes exist in PostgreSQL via `\d outbox_events` and `\d notifications`.
 
 **Dependencies:** None
 

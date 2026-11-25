@@ -567,3 +567,197 @@ describe('0003_work_items migration, composite FKs, indexes, and idempotent seed
     expect(items.some((i) => i.kind === 'task')).toBe(true);
   });
 });
+
+describe('0004_outbox_and_notifications migration, indexes, and constraints', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(async () => {
+    dbClient = createDbClient(DATABASE_URL);
+    await runMigrations({ pool: dbClient.pool, migrationsDir: realMigrationsDir });
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0004-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0004-%@example.com'",
+    );
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0004-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0004-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0004_outbox_and_notifications.sql idempotently and exposes required indexes', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0004_outbox_and_notifications.sql');
+
+    const sqlText = await readFile(
+      join(realMigrationsDir, '0004_outbox_and_notifications.sql'),
+      'utf8',
+    );
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+
+    const indexResult = await dbClient.pool.query<{ indexname: string; indexdef: string }>(
+      `
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename IN ('outbox_events', 'notifications')
+      `,
+    );
+
+    const byName = new Map(indexResult.rows.map((r) => [r.indexname, r.indexdef]));
+    expect(byName.get('outbox_events_poll_idx')).toContain(
+      "WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]))",
+    );
+    expect(byName.get('notifications_recipient_feed_idx')).toContain(
+      '(workspace_id, recipient_user_id, read_at, created_at DESC)',
+    );
+  });
+
+  it('enforces unique idempotency_key on outbox_events and notifications, status check, and composite work_item FK', async () => {
+    const userA = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0004-a@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0004 A',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const userB = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0004-b@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0004 B',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws1 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0004-ws1',
+        name: 'WS 0004 1',
+        created_by_user_id: userA.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws2 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0004-ws2',
+        name: 'WS 0004 2',
+        created_by_user_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values([
+        { workspace_id: ws1.id, user_id: userA.id, role: 'owner' },
+        { workspace_id: ws2.id, user_id: userB.id, role: 'owner' },
+      ])
+      .execute();
+
+    const workItemWs2 = await dbClient.db
+      .insertInto('work_items')
+      .values({
+        workspace_id: ws2.id,
+        kind: 'request',
+        title: 'WS2 item',
+        requester_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    // outbox_events unique idempotency_key
+    await dbClient.db
+      .insertInto('outbox_events')
+      .values({
+        workspace_id: ws1.id,
+        idempotency_key: 'test-0004-outbox-key-1',
+        event_type: 'comment.created',
+        payload: { commentId: 'c1' },
+      })
+      .execute();
+
+    await expect(
+      dbClient.db
+        .insertInto('outbox_events')
+        .values({
+          workspace_id: ws1.id,
+          idempotency_key: 'test-0004-outbox-key-1',
+          event_type: 'comment.created',
+          payload: { commentId: 'c1' },
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // outbox_events status check constraint
+    await expect(
+      dbClient.pool.query(
+        `INSERT INTO outbox_events (workspace_id, idempotency_key, event_type, payload, status)
+         VALUES ($1, 'test-0004-outbox-bad-status', 'comment.created', '{}'::jsonb, 'unknown')`,
+        [ws1.id],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+
+    // notifications unique idempotency_key
+    await dbClient.db
+      .insertInto('notifications')
+      .values({
+        workspace_id: ws1.id,
+        recipient_user_id: userA.id,
+        work_item_id: null,
+        idempotency_key: 'test-0004-notif-key-1',
+        type: 'comment.created',
+        title: 'New comment',
+        body: 'Someone commented.',
+      })
+      .execute();
+
+    await expect(
+      dbClient.db
+        .insertInto('notifications')
+        .values({
+          workspace_id: ws1.id,
+          recipient_user_id: userA.id,
+          work_item_id: null,
+          idempotency_key: 'test-0004-notif-key-1',
+          type: 'comment.created',
+          title: 'New comment',
+          body: 'Someone commented.',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // notifications composite FK rejects cross-workspace work_item_id (23503)
+    await expect(
+      dbClient.db
+        .insertInto('notifications')
+        .values({
+          workspace_id: ws1.id,
+          recipient_user_id: userA.id,
+          work_item_id: workItemWs2.id,
+          idempotency_key: 'test-0004-notif-cross-ws',
+          type: 'comment.created',
+          title: 'Cross workspace',
+          body: 'Should fail.',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+});

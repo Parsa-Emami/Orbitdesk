@@ -120,6 +120,48 @@ export type WorkItemRow = Selectable<WorkItemsTable>;
 export type NewWorkItem = Insertable<WorkItemsTable>;
 export type WorkItemUpdate = Updateable<WorkItemsTable>;
 
+export type OutboxEventStatus = 'pending' | 'processing' | 'delivered' | 'failed';
+
+export interface OutboxEventsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  idempotency_key: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  status: Generated<OutboxEventStatus>;
+  attempts: Generated<number>;
+  last_error: ColumnType<string | null, string | null | undefined, string | null>;
+  available_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  delivered_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: Generated<Date>;
+}
+
+export type OutboxEventRow = Selectable<OutboxEventsTable>;
+export type NewOutboxEvent = Insertable<OutboxEventsTable>;
+export type OutboxEventUpdate = Updateable<OutboxEventsTable>;
+
+export interface NotificationsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  recipient_user_id: string;
+  work_item_id: ColumnType<string | null, string | null | undefined, string | null>;
+  idempotency_key: string;
+  type: string;
+  title: string;
+  body: string;
+  read_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  email_delivered_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+  created_at: Generated<Date>;
+}
+
+export type NotificationRow = Selectable<NotificationsTable>;
+export type NewNotification = Insertable<NotificationsTable>;
+export type NotificationUpdate = Updateable<NotificationsTable>;
+
 export interface Database {
   schema_migrations: SchemaMigrationsTable;
   users: UsersTable;
@@ -129,4 +171,6 @@ export interface Database {
   invitations: InvitationsTable;
   audit_entries: AuditEntriesTable;
   work_items: WorkItemsTable;
+  outbox_events: OutboxEventsTable;
+  notifications: NotificationsTable;
 }
