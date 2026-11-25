@@ -761,3 +761,195 @@ describe('0004_outbox_and_notifications migration, indexes, and constraints', ()
     ).rejects.toMatchObject({ code: '23503' });
   });
 });
+
+describe('0005_approvals migration, partial unique index, and composite FK', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(async () => {
+    dbClient = createDbClient(DATABASE_URL);
+    await runMigrations({ pool: dbClient.pool, migrationsDir: realMigrationsDir });
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0005-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0005-%@example.com'",
+    );
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0005-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0005-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0005_approvals.sql idempotently and exposes the pending and dashboard indexes', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0005_approvals.sql');
+
+    const sqlText = await readFile(join(realMigrationsDir, '0005_approvals.sql'), 'utf8');
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+
+    const indexResult = await dbClient.pool.query<{ indexname: string; indexdef: string }>(
+      `
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'approvals'
+      `,
+    );
+
+    const byName = new Map(indexResult.rows.map((r) => [r.indexname, r.indexdef]));
+    expect(byName.get('approvals_one_pending_per_work_item_idx')).toContain(
+      "WHERE (status = 'pending'::text)",
+    );
+    expect(byName.get('approvals_workspace_status_approver_idx')).toContain(
+      '(workspace_id, status, approver_id)',
+    );
+  });
+
+  it('enforces one pending approval per work item, preserves decisions, and rejects cross-workspace work items', async () => {
+    const userA = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0005-a@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0005 A',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const userB = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0005-b@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0005 B',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws1 = await dbClient.db
+      .insertInto('workspaces')
+      .values({ slug: 'test-0005-ws1', name: 'WS 0005 1', created_by_user_id: userA.id })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws2 = await dbClient.db
+      .insertInto('workspaces')
+      .values({ slug: 'test-0005-ws2', name: 'WS 0005 2', created_by_user_id: userB.id })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values([
+        { workspace_id: ws1.id, user_id: userA.id, role: 'owner' },
+        { workspace_id: ws2.id, user_id: userB.id, role: 'owner' },
+      ])
+      .execute();
+
+    const itemWs1 = await dbClient.db
+      .insertInto('work_items')
+      .values({
+        workspace_id: ws1.id,
+        kind: 'request',
+        title: 'Approval item WS1',
+        requester_id: userA.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const itemWs2 = await dbClient.db
+      .insertInto('work_items')
+      .values({
+        workspace_id: ws2.id,
+        kind: 'request',
+        title: 'Approval item WS2',
+        requester_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const pending = await dbClient.db
+      .insertInto('approvals')
+      .values({
+        workspace_id: ws1.id,
+        work_item_id: itemWs1.id,
+        status: 'pending',
+        requested_by_user_id: userA.id,
+        approver_id: null,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    // A second pending approval for the same work item fails the partial unique index (23505)
+    await expect(
+      dbClient.db
+        .insertInto('approvals')
+        .values({
+          workspace_id: ws1.id,
+          work_item_id: itemWs1.id,
+          status: 'pending',
+          requested_by_user_id: userA.id,
+          approver_id: null,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23505' });
+
+    // A decided approval keeps history and frees the pending slot
+    await dbClient.db
+      .updateTable('approvals')
+      .set({ status: 'approved', decided_by_user_id: userA.id, decided_at: new Date() })
+      .where('id', '=', pending.id)
+      .execute();
+
+    await dbClient.db
+      .insertInto('approvals')
+      .values({
+        workspace_id: ws1.id,
+        work_item_id: itemWs1.id,
+        status: 'pending',
+        requested_by_user_id: userA.id,
+        approver_id: null,
+      })
+      .execute();
+
+    const statuses = await dbClient.db
+      .selectFrom('approvals')
+      .select('status')
+      .where('workspace_id', '=', ws1.id)
+      .where('work_item_id', '=', itemWs1.id)
+      .execute();
+    expect(statuses.map((row) => row.status).sort()).toEqual(['approved', 'pending']);
+
+    // Cross-workspace work_item_id is rejected by the composite FK (23503)
+    await expect(
+      dbClient.db
+        .insertInto('approvals')
+        .values({
+          workspace_id: ws1.id,
+          work_item_id: itemWs2.id,
+          status: 'pending',
+          requested_by_user_id: userA.id,
+          approver_id: null,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+
+    // Unknown status is rejected by the CHECK constraint (23514)
+    await expect(
+      dbClient.pool.query(
+        `INSERT INTO approvals (workspace_id, work_item_id, status, requested_by_user_id)
+         VALUES ($1, $2, 'maybe', $3)`,
+        [ws2.id, itemWs2.id, userB.id],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+  });
+});

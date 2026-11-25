@@ -1,4 +1,5 @@
 import type {
+  ApprovalStatus,
   AuditEntityType,
   WorkItemKind,
   WorkItemPriority,
@@ -120,6 +121,24 @@ export type WorkItemRow = Selectable<WorkItemsTable>;
 export type NewWorkItem = Insertable<WorkItemsTable>;
 export type WorkItemUpdate = Updateable<WorkItemsTable>;
 
+export interface ApprovalsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  work_item_id: string;
+  status: ApprovalStatus;
+  requested_by_user_id: string;
+  approver_id: ColumnType<string | null, string | null | undefined, string | null>;
+  decided_by_user_id: ColumnType<string | null, string | null | undefined, string | null>;
+  rationale: ColumnType<string | null, string | null | undefined, string | null>;
+  decided_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export type ApprovalRow = Selectable<ApprovalsTable>;
+export type NewApproval = Insertable<ApprovalsTable>;
+export type ApprovalUpdate = Updateable<ApprovalsTable>;
+
 export type OutboxEventStatus = 'pending' | 'processing' | 'delivered' | 'failed';
 
 export interface OutboxEventsTable {
@@ -171,6 +190,7 @@ export interface Database {
   invitations: InvitationsTable;
   audit_entries: AuditEntriesTable;
   work_items: WorkItemsTable;
+  approvals: ApprovalsTable;
   outbox_events: OutboxEventsTable;
   notifications: NotificationsTable;
 }

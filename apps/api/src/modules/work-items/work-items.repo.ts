@@ -1,4 +1,5 @@
 import type {
+  Approval,
   WorkItem,
   WorkItemKind,
   WorkItemPriority,
@@ -6,7 +7,7 @@ import type {
 } from '@orbitdesk/contracts';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
-import type { Database, WorkItemRow } from '../../db/types.js';
+import type { ApprovalRow, Database, WorkItemRow } from '../../db/types.js';
 import { AppError } from '../../lib/errors.js';
 
 export interface InsertWorkItemInput {
@@ -62,6 +63,11 @@ export interface WorkItemsRepo {
     executor?: Kysely<Database>,
   ): Promise<WorkItem | undefined>;
   list(workspaceId: string, filters?: ListWorkItemsFilters): Promise<ListWorkItemsResult>;
+  listApprovals(
+    workspaceId: string,
+    workItemId: string,
+    executor?: Kysely<Database>,
+  ): Promise<Approval[]>;
   isWorkspaceMember(
     workspaceId: string,
     userId: string,
@@ -132,6 +138,22 @@ export function mapWorkItemRow(row: WorkItemPublicRow): WorkItem {
     assigneeId: row.assignee_id,
     dueAt: row.due_at !== null ? row.due_at.toISOString() : null,
     version: row.version,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
+
+function mapApprovalRow(row: ApprovalRow): Approval {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    workItemId: row.work_item_id,
+    status: row.status,
+    requestedByUserId: row.requested_by_user_id,
+    approverId: row.approver_id,
+    decidedByUserId: row.decided_by_user_id,
+    rationale: row.rationale,
+    decidedAt: row.decided_at !== null ? row.decided_at.toISOString() : null,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
@@ -271,6 +293,24 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
         items,
         nextCursor: hasMore && lastItem !== undefined ? encodeCursor(lastItem) : null,
       };
+    },
+
+    async listApprovals(
+      workspaceId: string,
+      workItemId: string,
+      executor?: Kysely<Database>,
+    ): Promise<Approval[]> {
+      const targetDb = executor ?? db;
+      const rows = await targetDb
+        .selectFrom('approvals')
+        .selectAll()
+        .where('workspace_id', '=', workspaceId)
+        .where('work_item_id', '=', workItemId)
+        .orderBy('created_at', 'desc')
+        .orderBy('id', 'desc')
+        .execute();
+
+      return rows.map(mapApprovalRow);
     },
 
     async isWorkspaceMember(

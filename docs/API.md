@@ -165,7 +165,7 @@
 }
 ```
 - **Validation:** `Work Item` must be in `open` or `in_progress`. If `approverId` is provided, they must be a member of `:workspaceId` and **must not** equal `work_item.requester_id` (`422 SELF_APPROVAL_FORBIDDEN`).
-- **Response (`200`):** Atomically transitions `Work Item` to `in_review`, increments `version`, creates `Pending` `Approval`, writes `Audit Entry` and outbox event.
+- **Response (`200`):** Atomically transitions `Work Item` to `in_review`, increments `version`, creates `Pending` `Approval`, writes `Audit Entry` and outbox event. Returns `{ workItem, approval, auditEntry }`.
 
 #### `POST /api/workspaces/:workspaceId/work-items/:workItemId/approval/decide`
 - **Authentication:** Authorized `Approver` (`Owner`, `Admin`, or the designated `approver_id` on the `Pending` approval; **never** `work_item.requester_id`)
@@ -182,7 +182,7 @@
   - `rationale` required (`1..2000` chars) when `decision` is `changes_requested` or `rejected`.
   - Actor must not be `work_item.requester_id` (`403 SELF_APPROVAL_FORBIDDEN`).
   - `Work Item` must be in `in_review` with a `Pending` approval and matching `version`.
-- **Response (`200`):** Atomically updates `Approval` status, updates `Work Item` status (`approved` → `completed`, `changes_requested` → `open`, `rejected` → `rejected`), increments `version`, inserts `Audit Entry`, and inserts outbox notification event.
+- **Response (`200`):** Atomically updates `Approval` status, updates `Work Item` status (`approved` → `completed`, `changes_requested` → `open`, `rejected` → `rejected`), increments `version`, inserts `Audit Entry`, and inserts outbox notification event. Returns `{ workItem, approval, auditEntry }`.
 
 ---
 

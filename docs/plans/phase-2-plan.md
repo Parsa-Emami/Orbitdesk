@@ -40,7 +40,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 - [ ] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
 
 ### Wave 2: Atomic Single-Stage Approvals
-- [ ] **Task 4:** Author SQL Migration `0005_approvals.sql` (Partial Unique Index & Composite FKs) and Approval Zod Contracts
+- [x] **Task 4:** Author SQL Migration `0005_approvals.sql` (Partial Unique Index & Composite FKs) and Approval Zod Contracts
 - [ ] **Task 5:** Implement `submit-approval` API, `in_review` `PATCH` Lock (`409`), and Approval Outbox Trigger
 - [ ] **Task 6:** Implement `approval/decide` API (Atomic Transitions, Self-Approval Denial, Concurrency) and Member Downgrade/Removal Approver Unassignment
 - [ ] **Checkpoint 2:** Atomic Approvals, Self-Approval Denial & Membership Governance
@@ -167,14 +167,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Create `db/migrations/0005_approvals.sql` defining the `approvals` table with `UNIQUE (workspace_id, id)`, composite foreign key `(workspace_id, work_item_id) REFERENCES work_items(workspace_id, id) ON DELETE CASCADE`, partial unique index `approvals_one_pending_per_work_item_idx ON approvals (workspace_id, work_item_id) WHERE status = 'pending'`, and pending-dashboard index `(workspace_id, status, approver_id)`. Update `apps/api/src/db/types.ts` and add `packages/contracts/src/approvals.ts` (including `submitApprovalBodySchema`, `decideApprovalBodySchema` requiring `rationale` for `changes_requested`/`rejected`, and response schemas).
 
 **Acceptance criteria:**
-- [ ] Attempting to insert two `pending` approvals for the same `(workspace_id, work_item_id)` fails with a PostgreSQL unique constraint violation.
-- [ ] Zod validation rejects `decideApprovalBodySchema` when `decision` is `changes_requested` or `rejected` and `rationale` is empty or missing.
-- [ ] `GET /work-items/:workItemId` contract includes `approvals` array.
+- [x] Attempting to insert two `pending` approvals for the same `(workspace_id, work_item_id)` fails with a PostgreSQL unique constraint violation.
+- [x] Zod validation rejects `decideApprovalBodySchema` when `decision` is `changes_requested` or `rejected` and `rationale` is empty or missing.
+- [x] `GET /work-items/:workItemId` contract includes `approvals` array.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/contracts/src/ apps/api/src/db/migrate.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Inspect `0005_approvals.sql` against `docs/DATABASE.md#approvals`.
+- [x] Tests pass: `npm test -- packages/contracts/src/ apps/api/src/db/migrate.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Inspect `0005_approvals.sql` against `docs/DATABASE.md#approvals`.
 
 **Dependencies:** Task 1
 

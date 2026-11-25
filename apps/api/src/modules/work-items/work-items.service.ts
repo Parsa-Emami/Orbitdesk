@@ -167,14 +167,18 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
         });
       }
 
-      const entries = await auditRepo.listByWorkspace(workspaceId, {
-        entityType: 'work_item',
-        entityId: workItemId,
-        limit: 50,
-      });
+      const [entries, approvals] = await Promise.all([
+        auditRepo.listByWorkspace(workspaceId, {
+          entityType: 'work_item',
+          entityId: workItemId,
+          limit: 50,
+        }),
+        workItemsRepo.listApprovals(workspaceId, workItemId),
+      ]);
 
       return {
         workItem,
+        approvals,
         auditEntries: entries.map(serializeAuditEntry),
       };
     },

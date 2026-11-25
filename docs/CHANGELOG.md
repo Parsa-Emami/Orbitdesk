@@ -5,6 +5,7 @@ All notable changes to Orbitdesk are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `0005_approvals.sql` migration defining `approvals` with `UNIQUE (workspace_id, id)`, a composite `work_items` foreign key, the `approvals_one_pending_per_work_item_idx` partial unique index, and a pending-dashboard index, plus Kysely `approvals` types and Approval Zod contracts (`submitApprovalBodySchema`, `decideApprovalBodySchema`, and the `approvals` array in the work item detail response).
 - Workspace-scoped Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and transactional `invitation.created` outbox events for email-only invitation delivery.
 - Domain vocabulary glossary in [GLOSSARY.md](../GLOSSARY.md) defining canonical terms for `Workspace`, `User`, `Membership`, `Role`, `Invitation`, `Session`, `Work Item`, `Request`, `Task`, `Approval`, `Approver`, `Comment`, `Attachment Metadata`, `Audit Entry`, and `Notification`.
 - Architecture Decision Records (`0002` through `0006`) in `docs/adr/` and consolidated [docs/DECISIONS.md](DECISIONS.md) covering Kysely + raw SQL migrations, server-side opaque sessions behind a same-origin proxy, transactional outbox + BullMQ notifications, explicit `workspace_id` scoping with composite foreign keys, and AWS ECS Fargate staging.

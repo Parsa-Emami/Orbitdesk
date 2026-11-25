@@ -61,7 +61,7 @@
 - **Purpose:** Single-stage approval decision lifecycle attached to a `Work Item` review cycle.
 - **Columns:**
   - `id` (UUID PK)
-  - `workspace_id` (UUID NOT NULL)
+  - `workspace_id` (UUID NOT NULL FK → `workspaces.id` ON DELETE CASCADE)
   - `work_item_id` (UUID NOT NULL)
   - `status` (TEXT NOT NULL CHECK `status IN ('pending', 'approved', 'changes_requested', 'rejected')`)
   - `requested_by_user_id` (UUID NOT NULL)
@@ -105,7 +105,7 @@
   - `work_items (workspace_id, status, updated_at DESC)` — Reason: Primary workspace queue filtering & sorting.
   - `work_items (workspace_id, assignee_id, status)` — Reason: Member's assigned queue view.
   - `work_items USING GIN (search_vector)` — Reason: Fast full-text search combined with `workspace_id` predicate.
-  - `approvals (workspace_id, status, approver_id)` — Reason: Pending approvals dashboard query.
+  - `approvals_workspace_status_approver_idx` on `approvals (workspace_id, status, approver_id)` — Reason: Pending approvals dashboard query.
   - `audit_entries (workspace_id, entity_type, entity_id, created_at DESC)` — Reason: Work-item & workspace audit timeline.
   - `outbox_events (status, available_at) WHERE status IN ('pending', 'failed')` — Reason: Worker polling/relay efficiency.
   - `notifications (workspace_id, recipient_user_id, read_at, created_at DESC)` — Reason: Member unread notifications feed.

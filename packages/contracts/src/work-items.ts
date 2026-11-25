@@ -6,6 +6,7 @@ import {
   workItemPrioritySchema,
   workItemStatusSchema,
 } from './common.js';
+import { approvalSchema } from './approvals.js';
 
 export const workItemIdParamsSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -83,6 +84,7 @@ export const listWorkItemsSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
 
 export const workItemDetailResponseSchema = z.object({
   workItem: workItemSchema,
+  approvals: z.array(approvalSchema),
   auditEntries: z.array(auditEntrySchema),
 });
 export type WorkItemDetailResponse = z.infer<typeof workItemDetailResponseSchema>;
@@ -119,6 +121,17 @@ export const updateWorkItemResponseSchema = z.object({
 export type UpdateWorkItemResponse = z.infer<typeof updateWorkItemResponseSchema>;
 export const updateWorkItemSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
   updateWorkItemResponseSchema,
+);
+
+// Shared by `submit-approval` and `approval/decide`; both return the same shape.
+export const approvalActionResponseSchema = z.object({
+  workItem: workItemSchema,
+  approval: approvalSchema,
+  auditEntry: auditEntrySchema,
+});
+export type ApprovalActionResponse = z.infer<typeof approvalActionResponseSchema>;
+export const approvalActionSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
+  approvalActionResponseSchema,
 );
 
 export const listAuditEntriesQuerySchema = z.object({

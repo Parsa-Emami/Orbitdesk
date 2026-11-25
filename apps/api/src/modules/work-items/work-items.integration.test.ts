@@ -195,6 +195,7 @@ describe('work items creation, workspace-scoped queue listing, and detail integr
     expect(detailRes.status).toBe(200);
     const detailParsed = workItemDetailSuccessEnvelopeSchema.parse(detailRes.body).data;
     expect(detailParsed.workItem.id).toBe(parsed.workItem.id);
+    expect(detailParsed.approvals).toEqual([]);
     expect(detailParsed.auditEntries).toHaveLength(1);
     expect(detailParsed.auditEntries[0]?.action).toBe('work_item.created');
   });
