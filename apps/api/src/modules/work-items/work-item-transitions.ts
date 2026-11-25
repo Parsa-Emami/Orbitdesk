@@ -4,7 +4,7 @@ import { AppError } from '../../lib/errors.js';
 export const ALLOWED_PATCH_STATUS_TRANSITIONS: Record<WorkItemStatus, readonly WorkItemStatus[]> = {
   open: ['in_progress', 'cancelled'],
   in_progress: ['completed', 'cancelled'],
-  in_review: ['cancelled'],
+  in_review: [],
   completed: [],
   rejected: [],
   cancelled: [],

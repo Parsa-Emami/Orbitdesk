@@ -29,6 +29,12 @@ export interface UpdateWorkItemValues {
   dueAt: Date | null;
 }
 
+export interface InsertApprovalInput {
+  workItemId: string;
+  requestedByUserId: string;
+  approverId: string | null;
+}
+
 export interface ListWorkItemsFilters {
   kind?: WorkItemKind | undefined;
   status?: WorkItemStatus | undefined;
@@ -68,6 +74,16 @@ export interface WorkItemsRepo {
     workItemId: string,
     executor?: Kysely<Database>,
   ): Promise<Approval[]>;
+  insertApproval(
+    workspaceId: string,
+    input: InsertApprovalInput,
+    executor?: Kysely<Database>,
+  ): Promise<Approval>;
+  listApproverCandidateIds(
+    workspaceId: string,
+    excludeUserId: string,
+    executor?: Kysely<Database>,
+  ): Promise<string[]>;
   isWorkspaceMember(
     workspaceId: string,
     userId: string,
@@ -311,6 +327,45 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
         .execute();
 
       return rows.map(mapApprovalRow);
+    },
+
+    async insertApproval(
+      workspaceId: string,
+      input: InsertApprovalInput,
+      executor?: Kysely<Database>,
+    ): Promise<Approval> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .insertInto('approvals')
+        .values({
+          workspace_id: workspaceId,
+          work_item_id: input.workItemId,
+          status: 'pending',
+          requested_by_user_id: input.requestedByUserId,
+          approver_id: input.approverId,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      return mapApprovalRow(row);
+    },
+
+    async listApproverCandidateIds(
+      workspaceId: string,
+      excludeUserId: string,
+      executor?: Kysely<Database>,
+    ): Promise<string[]> {
+      const targetDb = executor ?? db;
+      const rows = await targetDb
+        .selectFrom('memberships')
+        .select('user_id')
+        .where('workspace_id', '=', workspaceId)
+        .where('role', 'in', ['owner', 'admin'])
+        .where('user_id', '!=', excludeUserId)
+        .orderBy('user_id', 'asc')
+        .execute();
+
+      return rows.map((row) => row.user_id);
     },
 
     async isWorkspaceMember(

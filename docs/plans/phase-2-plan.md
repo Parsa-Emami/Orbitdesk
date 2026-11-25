@@ -41,7 +41,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 
 ### Wave 2: Atomic Single-Stage Approvals
 - [x] **Task 4:** Author SQL Migration `0005_approvals.sql` (Partial Unique Index & Composite FKs) and Approval Zod Contracts
-- [ ] **Task 5:** Implement `submit-approval` API, `in_review` `PATCH` Lock (`409`), and Approval Outbox Trigger
+- [x] **Task 5:** Implement `submit-approval` API, `in_review` `PATCH` Lock (`409`), and Approval Outbox Trigger
 - [ ] **Task 6:** Implement `approval/decide` API (Atomic Transitions, Self-Approval Denial, Concurrency) and Member Downgrade/Removal Approver Unassignment
 - [ ] **Checkpoint 2:** Atomic Approvals, Self-Approval Denial & Membership Governance
 
@@ -191,17 +191,19 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 
 ## Task 5: Implement `submit-approval` API, `in_review` `PATCH` Lock (`409`), and Approval Outbox Trigger
 
-**Description:** Implement `POST /api/workspaces/:workspaceId/work-items/:workItemId/submit-approval` inside `apps/api/src/modules/work-items`: validate the item is `open` or `in_progress` with matching `version`, verify `approverId` (when non-null) is a member of `:workspaceId` and `!== work_item.requester_id` (`422 SELF_APPROVAL_FORBIDDEN`), atomically transition `Work Item` to `in_review` (`version + 1`), insert a `pending` `Approval`, insert an `Audit Entry`, and enqueue `outbox_events` (to `approver_id`, or all workspace `Owner`/`Admin` members excluding `requester_id` when `approver_id` is `null`). Also update `PATCH /work-items/:workItemId` to reject mutations while `status = 'in_review'` with `409 WORK_ITEM_IN_REVIEW_LOCKED`.
+**Description:** Implement `POST /api/workspaces/:workspaceId/work-items/:workItemId/submit-approval` inside `apps/api/src/modules/work-items`: validate the item is `open` or `in_progress` with matching `version`, verify `approverId` (when non-null) is a member of `:workspaceId` and `!== work_item.requester_id` (`403 SELF_APPROVAL_FORBIDDEN`), atomically transition `Work Item` to `in_review` (`version + 1`), insert a `pending` `Approval`, insert an `Audit Entry`, and enqueue `outbox_events` (to `approver_id`, or all workspace `Owner`/`Admin` members excluding `requester_id` when `approver_id` is `null`). Also update `PATCH /work-items/:workItemId` to reject mutations while `status = 'in_review'` with `409 WORK_ITEM_IN_REVIEW_LOCKED`.
 
 **Acceptance criteria:**
-- [ ] `POST .../submit-approval` atomically moves `open`/`in_progress` → `in_review`, increments `version`, creates 1 `pending` approval, writes an `Audit Entry`, and writes outbox event(s) with deterministic `idempotency_key`.
-- [ ] Submitting with `approverId === requester_id` fails with `422 SELF_APPROVAL_FORBIDDEN`; submitting with a stale `version` fails with `409 VERSION_CONFLICT`.
-- [ ] Generic `PATCH /work-items/:workItemId` on an `in_review` item returns `409 WORK_ITEM_IN_REVIEW_LOCKED`.
+- [x] `POST .../submit-approval` atomically moves `open`/`in_progress` → `in_review`, increments `version`, creates 1 `pending` approval, writes an `Audit Entry`, and writes outbox event(s) with deterministic `idempotency_key`.
+- [x] Submitting with `approverId === requester_id` fails with `403 SELF_APPROVAL_FORBIDDEN`; submitting with a stale `version` fails with `409 VERSION_CONFLICT`.
+- [x] Generic `PATCH /work-items/:workItemId` on an `in_review` item returns `409 WORK_ITEM_IN_REVIEW_LOCKED`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/approvals.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `GET /work-items/:id` returns the newly created `pending` approval.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/approvals.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `GET /work-items/:id` returns the newly created `pending` approval (asserted in the integration suite).
+
+**Implementation note:** `SELF_APPROVAL_FORBIDDEN` is declared once at `403` in the problem catalog (`apps/api/src/lib/errors.ts`) and is shared with `approval/decide`, so `submit-approval` returns `403` rather than the `422` originally drafted above; a non-member `approverId` still returns `422 VALIDATION_ERROR`. `approval.submitted` outbox events use the key `approval.submitted:<approvalId>:<recipientUserId>`. The lock is applied before the version check and both transition tables (`apps/api/src/modules/work-items/work-item-transitions.ts`, `apps/web/src/features/work-items/work-item-meta.ts`) no longer allow `cancelled` from `in_review`.
 
 **Dependencies:** Task 2, Task 4
 

@@ -1,5 +1,4 @@
 import type {
-  AuditEntryDto,
   CreateWorkItemRequest,
   CreateWorkItemResponse,
   ListWorkItemsQuery,
@@ -15,7 +14,7 @@ import { AppError } from '../../lib/errors.js';
 import {
   appendAuditEntry,
   createAuditRepo,
-  type AuditEntry,
+  serializeAuditEntryDto,
   type AuditRepo,
 } from '../identity/audit.repo.js';
 import { assertValidWorkItemPatch } from './work-item-transitions.js';
@@ -66,19 +65,6 @@ function computeWorkItemChanges(
     }
   }
   return changes;
-}
-
-function serializeAuditEntry(entry: AuditEntry): AuditEntryDto {
-  return {
-    id: entry.id,
-    workspaceId: entry.workspaceId,
-    actorUserId: entry.actorUserId,
-    entityType: entry.entityType,
-    entityId: entry.entityId,
-    action: entry.action,
-    metadata: entry.metadata,
-    createdAt: entry.createdAt.toISOString(),
-  };
 }
 
 export function createWorkItemsService(deps: WorkItemsServiceDependencies): WorkItemsService {
@@ -143,7 +129,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
 
         return {
           workItem,
-          auditEntry: serializeAuditEntry(auditEntry),
+          auditEntry: serializeAuditEntryDto(auditEntry),
         };
       });
     },
@@ -179,7 +165,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
       return {
         workItem,
         approvals,
-        auditEntries: entries.map(serializeAuditEntry),
+        auditEntries: entries.map(serializeAuditEntryDto),
       };
     },
 
@@ -195,6 +181,13 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
           throw new AppError({
             code: 'RESOURCE_NOT_FOUND',
             detail: 'Work item not found.',
+          });
+        }
+
+        if (existing.status === 'in_review') {
+          throw new AppError({
+            code: 'WORK_ITEM_IN_REVIEW_LOCKED',
+            detail: 'Work item is in review and cannot be modified until a decision is made.',
           });
         }
 
@@ -278,7 +271,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
 
         return {
           workItem: updated,
-          auditEntry: serializeAuditEntry(auditEntry),
+          auditEntry: serializeAuditEntryDto(auditEntry),
         };
       });
     },

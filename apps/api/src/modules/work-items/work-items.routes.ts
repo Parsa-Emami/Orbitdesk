@@ -2,6 +2,7 @@ import {
   createSuccessEnvelope,
   createWorkItemRequestSchema,
   listWorkItemsQuerySchema,
+  submitApprovalBodySchema,
   updateWorkItemRequestSchema,
   workItemIdParamsSchema,
 } from '@orbitdesk/contracts';
@@ -12,10 +13,12 @@ import type {
   MembershipContext,
   WorkspaceContext,
 } from '../../types/express.d.js';
+import type { ApprovalsService } from './approvals.service.js';
 import type { WorkItemsService } from './work-items.service.js';
 
 export interface WorkItemsRouterDependencies {
   workItemsService: WorkItemsService;
+  approvalsService: ApprovalsService;
 }
 
 interface ScopedRequestContext {
@@ -121,6 +124,40 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
           version: result.workItem.version,
         },
         'work item updated',
+      );
+
+      res.status(200).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/:workItemId/submit-approval', async (req, res, next) => {
+    try {
+      const { auth, workspace } = requireScopedContext(req);
+      const { workItemId } = workItemIdParamsSchema.parse({
+        workspaceId: workspace.id,
+        workItemId: req.params['workItemId'],
+      });
+      const input = submitApprovalBodySchema.parse(req.body);
+      const result = await deps.approvalsService.submitApproval(
+        workspace.id,
+        auth.user.id,
+        workItemId,
+        input,
+      );
+
+      req.log.info(
+        {
+          event: 'approval.submitted',
+          workspaceId: workspace.id,
+          actorUserId: auth.user.id,
+          workItemId: result.workItem.id,
+          approvalId: result.approval.id,
+          approverId: result.approval.approverId,
+          version: result.workItem.version,
+        },
+        'work item submitted for approval',
       );
 
       res.status(200).json(createSuccessEnvelope(result, req.requestId));

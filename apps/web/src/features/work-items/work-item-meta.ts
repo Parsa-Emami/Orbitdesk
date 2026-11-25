@@ -36,7 +36,7 @@ export const WORK_ITEM_PRIORITY_META: Record<
 export const ALLOWED_STATUS_TRANSITIONS: Record<WorkItemStatus, readonly WorkItemStatus[]> = {
   open: ['in_progress', 'cancelled'],
   in_progress: ['completed', 'cancelled'],
-  in_review: ['cancelled'],
+  in_review: [],
   completed: [],
   rejected: [],
   cancelled: [],

@@ -5,6 +5,7 @@ All notable changes to Orbitdesk are documented in this file.
 ## [Unreleased]
 
 ### Added
+- `POST /api/workspaces/:workspaceId/work-items/:workItemId/submit-approval`, which atomically transitions an `open`/`in_progress` work item to `in_review` (`version + 1`), creates one `pending` approval, writes an `approval.submitted` audit entry, and enqueues `approval.submitted` outbox events for the designated approver or the workspace `Owner`/`Admin` members (requester excluded). Generic `PATCH` mutations on `in_review` items now return `409 WORK_ITEM_IN_REVIEW_LOCKED`, and both transition tables no longer advertise `cancelled` from `in_review`.
 - `0005_approvals.sql` migration defining `approvals` with `UNIQUE (workspace_id, id)`, a composite `work_items` foreign key, the `approvals_one_pending_per_work_item_idx` partial unique index, and a pending-dashboard index, plus Kysely `approvals` types and Approval Zod contracts (`submitApprovalBodySchema`, `decideApprovalBodySchema`, and the `approvals` array in the work item detail response).
 - Workspace-scoped Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and transactional `invitation.created` outbox events for email-only invitation delivery.
 - Domain vocabulary glossary in [GLOSSARY.md](../GLOSSARY.md) defining canonical terms for `Workspace`, `User`, `Membership`, `Role`, `Invitation`, `Session`, `Work Item`, `Request`, `Task`, `Approval`, `Approver`, `Comment`, `Attachment Metadata`, `Audit Entry`, and `Notification`.

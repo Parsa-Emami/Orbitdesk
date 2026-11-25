@@ -162,7 +162,7 @@ function decodeAuditCursor(rawCursor: string): AuditEntryCursor {
   }
 }
 
-function serializeAuditEntryDto(entry: AuditEntry): AuditEntryDto {
+export function serializeAuditEntryDto(entry: AuditEntry): AuditEntryDto {
   return {
     id: entry.id,
     workspaceId: entry.workspaceId,

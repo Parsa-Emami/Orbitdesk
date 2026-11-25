@@ -21,6 +21,7 @@ import { createAuthRouter } from '../identity/auth.routes.js';
 import { createAuthService } from '../identity/auth.service.js';
 import { createWorkspaceRouter } from '../identity/workspace.routes.js';
 import { createWorkspaceService } from '../identity/workspace.service.js';
+import { createApprovalsService } from './approvals.service.js';
 import { createWorkItemsRouter } from './work-items.routes.js';
 import { createWorkItemsService } from './work-items.service.js';
 
@@ -65,6 +66,9 @@ describe('work items creation, workspace-scoped queue listing, and detail integr
     const workItemsService = createWorkItemsService({
       db: dbClient.db,
     });
+    const approvalsService = createApprovalsService({
+      db: dbClient.db,
+    });
     const requireSession = createSessionAuthMiddleware({
       db: dbClient.db,
       cookieName: COOKIE_NAME,
@@ -99,7 +103,10 @@ describe('work items creation, workspace-scoped queue listing, and detail integr
             requireSession,
             requireWorkspaceMember,
             registerWorkspaceRoutes: (scopedRouter) => {
-              scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
+              scopedRouter.use(
+                '/work-items',
+                createWorkItemsRouter({ workItemsService, approvalsService }),
+              );
             },
           }),
         );

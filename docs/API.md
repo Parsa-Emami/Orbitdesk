@@ -164,7 +164,7 @@
   "version": 1
 }
 ```
-- **Validation:** `Work Item` must be in `open` or `in_progress`. If `approverId` is provided, they must be a member of `:workspaceId` and **must not** equal `work_item.requester_id` (`422 SELF_APPROVAL_FORBIDDEN`).
+- **Validation:** `Work Item` must be in `open` or `in_progress` (`422 INVALID_STATUS_TRANSITION` otherwise). If `approverId` is provided, they must be a member of `:workspaceId` (`422 VALIDATION_ERROR` on `approverId`) and **must not** equal `work_item.requester_id` (`403 SELF_APPROVAL_FORBIDDEN`).
 - **Response (`200`):** Atomically transitions `Work Item` to `in_review`, increments `version`, creates `Pending` `Approval`, writes `Audit Entry` and outbox event. Returns `{ workItem, approval, auditEntry }`.
 
 #### `POST /api/workspaces/:workspaceId/work-items/:workItemId/approval/decide`

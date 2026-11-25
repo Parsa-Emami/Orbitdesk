@@ -23,6 +23,7 @@ import { createAuthRouter } from '../identity/auth.routes.js';
 import { createAuthService } from '../identity/auth.service.js';
 import { createWorkspaceRouter } from '../identity/workspace.routes.js';
 import { createWorkspaceService } from '../identity/workspace.service.js';
+import { createApprovalsService } from './approvals.service.js';
 import { createWorkItemsRouter } from './work-items.routes.js';
 import { createWorkItemsService } from './work-items.service.js';
 
@@ -69,6 +70,9 @@ describe('work item status transitions, optimistic concurrency, and audit entrie
       db: dbClient.db,
       auditRepo,
     });
+    const approvalsService = createApprovalsService({
+      db: dbClient.db,
+    });
     const requireSession = createSessionAuthMiddleware({
       db: dbClient.db,
       cookieName: COOKIE_NAME,
@@ -103,7 +107,10 @@ describe('work item status transitions, optimistic concurrency, and audit entrie
             requireSession,
             requireWorkspaceMember,
             registerWorkspaceRoutes: (scopedRouter) => {
-              scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
+              scopedRouter.use(
+                '/work-items',
+                createWorkItemsRouter({ workItemsService, approvalsService }),
+              );
               scopedRouter.use('/audit-entries', createAuditRouter({ auditRepo }));
             },
           }),

@@ -23,6 +23,7 @@ import { createWorkspaceService } from './modules/identity/workspace.service.js'
 import { createNotificationsRepo } from './modules/notifications/notifications.repo.js';
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { enqueueInvitationCreatedEvent } from './modules/notifications/outbox.repo.js';
+import { createApprovalsService } from './modules/work-items/approvals.service.js';
 import { createWorkItemsRouter } from './modules/work-items/work-items.routes.js';
 import { createWorkItemsService } from './modules/work-items/work-items.service.js';
 
@@ -51,6 +52,9 @@ const notificationsRepo = createNotificationsRepo(dbClient.db);
 const workItemsService = createWorkItemsService({
   db: dbClient.db,
   auditRepo,
+});
+const approvalsService = createApprovalsService({
+  db: dbClient.db,
 });
 const requireSession = createSessionAuthMiddleware({
   db: dbClient.db,
@@ -114,7 +118,10 @@ const app = createApp({
               includeRawToken: env.NODE_ENV !== 'production',
             }),
           );
-          scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
+          scopedRouter.use(
+            '/work-items',
+            createWorkItemsRouter({ workItemsService, approvalsService }),
+          );
           scopedRouter.use('/audit-entries', createAuditRouter({ auditRepo }));
           scopedRouter.use('/notifications', createNotificationsRouter({ notificationsRepo }));
         },

@@ -49,6 +49,11 @@ export const PROBLEM_METADATA: Record<ProblemCode, ProblemMetadata> = {
   INVITATION_REVOKED: { status: 410, title: 'Invitation Revoked', slug: 'invitation-revoked' },
   CONFLICT: { status: 409, title: 'Conflict', slug: 'conflict' },
   VERSION_CONFLICT: { status: 409, title: 'Version Conflict', slug: 'version-conflict' },
+  WORK_ITEM_IN_REVIEW_LOCKED: {
+    status: 409,
+    title: 'Work Item In Review Locked',
+    slug: 'work-item-in-review-locked',
+  },
   APPROVAL_ALREADY_DECIDED: {
     status: 409,
     title: 'Approval Already Decided',
