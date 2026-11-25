@@ -35,7 +35,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 
 ### Wave 1: Transactional Outbox, BullMQ Worker & Notifications
 - [x] **Task 1:** Author SQL Migration `0004_outbox_and_notifications.sql` and Kysely Types
-- [ ] **Task 2:** Implement Transactional Outbox Repository, `EmailAdapter` Stub, and BullMQ Worker Entrypoint (`apps/api/src/worker.ts`)
+- [x] **Task 2:** Implement Transactional Outbox Repository, `EmailAdapter` Stub, and BullMQ Worker Entrypoint (`apps/api/src/worker.ts`)
 - [ ] **Task 3:** Implement Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and Wire Invitation Outbox Event
 - [ ] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
 
@@ -105,14 +105,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Install `bullmq` in `apps/api`, implement `outbox.repo.ts` (allowing any service to enqueue an `outbox_events` row inside an active Kysely transaction), implement a pluggable `EmailAdapter` interface with a deterministic dev/test stub (`StubEmailAdapter` recording deliveries for test assertions), and build the BullMQ relay + consumer worker in `apps/api/src/worker.ts` with 5-attempt exponential backoff (`1s`, `5s`, `30s`, `2m`, `10m`), graceful `SIGTERM`/`SIGINT` shutdown, and idempotent `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING` persistence into `notifications`.
 
 **Acceptance criteria:**
-- [ ] Enqueuing an outbox event inside a rolled-back Kysely transaction leaves zero rows in `outbox_events` and dispatches zero jobs.
-- [ ] Processing or retrying the exact same `outbox_events` job multiple times produces **exactly 1** row in `notifications` and **exactly 1** outbound `EmailAdapter` delivery per `idempotency_key`.
-- [ ] `apps/api/src/worker.ts` starts cleanly against local PostgreSQL + Redis and shuts down gracefully on `SIGINT`/`SIGTERM`.
+- [x] Enqueuing an outbox event inside a rolled-back Kysely transaction leaves zero rows in `outbox_events` and dispatches zero jobs.
+- [x] Processing or retrying the exact same `outbox_events` job multiple times produces **exactly 1** row in `notifications` and **exactly 1** outbound `EmailAdapter` delivery per `idempotency_key`.
+- [x] `apps/api/src/worker.ts` starts cleanly against local PostgreSQL + Redis and shuts down gracefully on `SIGINT`/`SIGTERM`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Run `npx tsx apps/api/src/worker.ts` locally and verify clean startup and `Ctrl+C` graceful exit.
+- [x] Tests pass: `npm test -- apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Run `npx tsx apps/api/src/worker.ts` locally and verify clean startup and `Ctrl+C` graceful exit.
 
 **Dependencies:** Task 1
 
