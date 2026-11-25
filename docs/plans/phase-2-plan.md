@@ -36,7 +36,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ### Wave 1: Transactional Outbox, BullMQ Worker & Notifications
 - [x] **Task 1:** Author SQL Migration `0004_outbox_and_notifications.sql` and Kysely Types
 - [x] **Task 2:** Implement Transactional Outbox Repository, `EmailAdapter` Stub, and BullMQ Worker Entrypoint (`apps/api/src/worker.ts`)
-- [ ] **Task 3:** Implement Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and Wire Invitation Outbox Event
+- [x] **Task 3:** Implement Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and Wire Invitation Outbox Event
 - [ ] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
 
 ### Wave 2: Atomic Single-Stage Approvals
@@ -133,14 +133,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Build workspace-scoped notification routes (`GET /api/workspaces/:workspaceId/notifications` returning items + `unreadCount` with cursor pagination, `POST .../notifications/:notificationId/read`, and `POST .../notifications/read-all`) strictly scoped to `recipient_user_id = currentUser.id`. Also wire `invitation.service.ts` to insert an `invitation.created` outbox event (email-only to `invitation.email`) in the same transaction as invitation creation.
 
 **Acceptance criteria:**
-- [ ] A user can list only their own notifications in `:workspaceId` (never another user's or another workspace's) and receives an accurate `unreadCount`.
-- [ ] `POST .../notifications/:id/read` and `POST .../notifications/read-all` set `read_at = now()` atomically and return updated counts; reading another user's notification returns `404`.
-- [ ] Creating an invitation atomically writes an `invitation.created` row to `outbox_events` that delivers an outbound email via `EmailAdapter` without creating an in-app notification row.
+- [x] A user can list only their own notifications in `:workspaceId` (never another user's or another workspace's) and receives an accurate `unreadCount`.
+- [x] `POST .../notifications/:id/read` and `POST .../notifications/read-all` set `read_at = now()` atomically and return updated counts; reading another user's notification returns `404`.
+- [x] Creating an invitation atomically writes an `invitation.created` row to `outbox_events` that delivers an outbound email via `EmailAdapter` without creating an in-app notification row.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/notifications/notifications.integration.test.ts apps/api/src/modules/identity/invitation.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm `GET /api/workspaces/:id/notifications` returns `{ data: { items, unreadCount, nextCursor }, meta: { requestId } }`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/notifications/notifications.integration.test.ts apps/api/src/modules/identity/invitation.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm `GET /api/workspaces/:id/notifications` returns `{ data: { items, unreadCount, nextCursor }, meta: { requestId } }`.
 
 **Dependencies:** Task 2
 
@@ -156,9 +156,9 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ---
 
 ## Checkpoint 1: After Tasks 1–3
-- [ ] `0004_outbox_and_notifications.sql` migrates cleanly
-- [ ] `npm test`, `npm run lint`, `npm run typecheck` pass
-- [ ] Worker retry idempotency (`1` notification + `1` email per `idempotency_key`) verified against real Postgres + Redis
+- [x] `0004_outbox_and_notifications.sql` migrates cleanly
+- [x] `npm test`, `npm run lint`, `npm run typecheck` pass
+- [x] Worker retry idempotency (`1` notification + `1` email per `idempotency_key`) verified against real Postgres + Redis
 
 ---
 

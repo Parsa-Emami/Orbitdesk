@@ -220,6 +220,8 @@
 #### `GET /api/workspaces/:workspaceId/notifications`, `POST /api/workspaces/:workspaceId/notifications/:notificationId/read` & `POST /api/workspaces/:workspaceId/notifications/read-all`
 - **Authentication:** Workspace Member (scoped strictly to `recipient_user_id = currentUser.id`)
 - **Response (`200`):** Lists in-app notifications (with unread count), marks a single notification read, or atomically marks all unread notifications for the caller in `:workspaceId` as read.
+- **Ordering & Pagination:** Newest first (`created_at DESC, id DESC`) with opaque cursor pagination (`limit` `1..100`, default `50`). `unreadCount` covers all unread notifications for the caller in the workspace, not only the current page.
+- **Read Semantics:** Mark-read is idempotent and preserves the original `read_at`. Reading another recipient's notification returns `404`.
 - **Trigger & Recipient Rules (actor is always excluded):**
   - `submit-approval` → designated `approver_id` (or all workspace `Owner`/`Admin` members excluding `requester_id` when `approver_id` is `null`).
   - `approval/decide` → `work_item.requester_id`.

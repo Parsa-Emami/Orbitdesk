@@ -20,6 +20,9 @@ import { createMembershipRouter } from './modules/identity/membership.routes.js'
 import { createMembershipService } from './modules/identity/membership.service.js';
 import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
 import { createWorkspaceService } from './modules/identity/workspace.service.js';
+import { createNotificationsRepo } from './modules/notifications/notifications.repo.js';
+import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
+import { enqueueInvitationCreatedEvent } from './modules/notifications/outbox.repo.js';
 import { createWorkItemsRouter } from './modules/work-items/work-items.routes.js';
 import { createWorkItemsService } from './modules/work-items/work-items.service.js';
 
@@ -39,8 +42,12 @@ const membershipService = createMembershipService({
 });
 const invitationService = createInvitationService({
   db: dbClient.db,
+  onInvitationCreated: async (trx, { workspaceId, invitation }) => {
+    await enqueueInvitationCreatedEvent(trx, workspaceId, invitation);
+  },
 });
 const auditRepo = createAuditRepo(dbClient.db);
+const notificationsRepo = createNotificationsRepo(dbClient.db);
 const workItemsService = createWorkItemsService({
   db: dbClient.db,
   auditRepo,
@@ -109,6 +116,7 @@ const app = createApp({
           );
           scopedRouter.use('/work-items', createWorkItemsRouter({ workItemsService }));
           scopedRouter.use('/audit-entries', createAuditRouter({ auditRepo }));
+          scopedRouter.use('/notifications', createNotificationsRouter({ notificationsRepo }));
         },
       }),
     );

@@ -250,6 +250,33 @@ export async function enqueueOutboxEvent(
   return mapOutboxRow(existing);
 }
 
+export interface InvitationCreatedEventSource {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  invitedByUserId: string;
+  expiresAt: string;
+}
+
+export function enqueueInvitationCreatedEvent(
+  executor: DbExecutor,
+  workspaceId: string,
+  invitation: InvitationCreatedEventSource,
+): Promise<OutboxEvent> {
+  return enqueueOutboxEvent(executor, {
+    workspaceId,
+    idempotencyKey: `invitation.created:${invitation.id}`,
+    eventType: 'invitation.created',
+    payload: {
+      invitationId: invitation.id,
+      recipientEmail: invitation.email,
+      role: invitation.role,
+      invitedByUserId: invitation.invitedByUserId,
+      expiresAt: invitation.expiresAt,
+    },
+  });
+}
+
 export interface ClaimDueOutboxEventsOptions {
   now?: Date | undefined;
   batchSize?: number | undefined;

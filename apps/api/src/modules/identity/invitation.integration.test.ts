@@ -31,6 +31,10 @@ import { createMembershipRouter } from './membership.routes.js';
 import { createMembershipService } from './membership.service.js';
 import { createWorkspaceRouter } from './workspace.routes.js';
 import { createWorkspaceService } from './workspace.service.js';
+import {
+  enqueueInvitationCreatedEvent,
+  invitationCreatedPayloadSchema,
+} from '../notifications/outbox.repo.js';
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ?? 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
@@ -89,6 +93,9 @@ describe('7-day single-use invitation creation, revocation, and acceptance integ
     });
     const invitationService = createInvitationService({
       db: dbClient.db,
+      onInvitationCreated: async (trx, { workspaceId, invitation }) => {
+        await enqueueInvitationCreatedEvent(trx, workspaceId, invitation);
+      },
     });
     const requireSession = createSessionAuthMiddleware({
       db: dbClient.db,
@@ -345,6 +352,23 @@ describe('7-day single-use invitation creation, revocation, and acceptance integ
 
     expect(auditRow).toBeDefined();
     expect(JSON.stringify(auditRow?.metadata)).not.toContain(parsed.token ?? '');
+
+    const outboxRow = await dbClient.db
+      .selectFrom('outbox_events')
+      .selectAll()
+      .where('idempotency_key', '=', `invitation.created:${parsed.invitation.id}`)
+      .executeTakeFirstOrThrow();
+
+    expect(outboxRow.workspace_id).toBe(workspaceId);
+    expect(outboxRow.event_type).toBe('invitation.created');
+    expect(outboxRow.status).toBe('pending');
+
+    const payload = invitationCreatedPayloadSchema.parse(outboxRow.payload);
+    expect(payload.invitationId).toBe(parsed.invitation.id);
+    expect(payload.recipientEmail).toBe(`invitee-${suffix}@example.com`);
+    expect(payload.role).toBe('admin');
+    expect(payload.invitedByUserId).toBe(owner.userId);
+    expect(JSON.stringify(outboxRow.payload)).not.toContain(parsed.token ?? '');
   });
 
   it('rejects inviting an email that already holds a workspace membership with 409', async () => {
