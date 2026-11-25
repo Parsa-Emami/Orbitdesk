@@ -28,7 +28,7 @@ All `apps/api` errors return **RFC 9457 Problem Details (`application/problem+js
   - **Codes:** `RESOURCE_NOT_FOUND`, `INVITATION_REVOKED`.
   - **Behavior:** Renders accessible 404/Gone empty state with navigation back to the active workspace queue.
 - **Concurrency & State Conflict (`409 Conflict`):**
-  - **Codes:** `VERSION_CONFLICT`, `APPROVAL_ALREADY_DECIDED`, `LAST_OWNER_PROTECTED`, `DUPLICATE_WORKSPACE_SLUG`, `ALREADY_WORKSPACE_MEMBER`.
+  - **Codes:** `VERSION_CONFLICT`, `WORK_ITEM_IN_REVIEW_LOCKED`, `APPROVAL_ALREADY_DECIDED`, `LAST_OWNER_PROTECTED`, `DUPLICATE_WORKSPACE_SLUG`, `ALREADY_WORKSPACE_MEMBER`.
   - **Behavior:** Never auto-retried blindly; UI displays conflict alert (`role="alert"`) and offers a one-click `"Reload latest state"` button.
 - **Rate Limit (`429 Too Many Requests`):**
   - **Codes:** `RATE_LIMIT_EXCEEDED`.

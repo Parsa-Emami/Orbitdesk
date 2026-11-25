@@ -23,7 +23,7 @@
   "errors": []
 }
 ```
-- **OpenAPI 3.1 Specification:** Generated automatically from Zod schemas in `packages/contracts` and served at `GET /api/openapi.json`.
+- **OpenAPI 3.1 Specification:** Generated automatically from Zod schemas in `packages/contracts`, served at `GET /api/openapi.json`, and rendered interactively via Scalar at `GET /api/docs` when `ENABLE_API_DOCS=true` (enabled by default in `development`/`test`, disabled in `production`).
 
 ## 2. API Rules
 - Validate all request params, query strings, and JSON bodies server-side using `packages/contracts` Zod schemas.
@@ -38,6 +38,14 @@
 #### `GET /api/health/live` & `GET /api/health/ready`
 - **Authentication:** Public
 - **Response (`200` / `503`):** `{ "data": { "status": "ok", "postgres": "up", "redis": "up" } }`
+
+#### `GET /api/openapi.json`
+- **Authentication:** Public
+- **Response (`200`):** OpenAPI 3.1 JSON document generated from `packages/contracts` Zod schemas.
+
+#### `GET /api/docs`
+- **Authentication:** Public (mounted only when `ENABLE_API_DOCS=true`; disabled in `production`)
+- **Response (`200`):** Interactive Scalar API Reference UI backed by `/api/openapi.json` with route-scoped CSP headers.
 
 ---
 
@@ -86,7 +94,7 @@
 #### `PATCH /api/workspaces/:workspaceId/members/:userId`
 - **Authentication:** Workspace `Owner` or `Admin` (only `Owner` can grant/revoke `owner` role)
 - **Request:** `{ "role": "admin" }`
-- **Validation:** Rejects if target is the last `Owner` (`409 LAST_OWNER_PROTECTED`). If downgraded from approval authority, unassigns user from `Pending` approvals in the same transaction.
+- **Validation:** Rejects if target is the last `Owner` (`409 LAST_OWNER_PROTECTED`). Downgrading an `Owner` or `Admin` to `Member` automatically unassigns them (`approver_id = null`) from any `Pending` approvals in the workspace within the same transaction.
 - **Response (`200`):** Updated membership record.
 
 #### `DELETE /api/workspaces/:workspaceId/members/:userId`
@@ -109,7 +117,7 @@
 
 #### `GET /api/workspaces/:workspaceId/work-items`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
-- **Query Params:** `kind` (`request` | `task`), `status`, `assigneeId`, `requesterId`, `q` (PostgreSQL `tsvector` full-text search query), `cursor`, `limit` (`1..100`, default `25`).
+- **Query Params:** `kind` (`request` | `task`), `status`, `assigneeId`, `requesterId`, `q` (PostgreSQL full-text search via `websearch_to_tsquery('english', q)`, ordered by `ts_rank(search_vector, query) DESC, updated_at DESC`), `cursor`, `limit` (`1..100`, default `25`).
 - **Response (`200`):** `{ "data": { "items": [...], "nextCursor": "..." } }`
 
 #### `POST /api/workspaces/:workspaceId/work-items`
@@ -130,7 +138,7 @@
 
 #### `GET /api/workspaces/:workspaceId/work-items/:workItemId`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
-- **Response (`200`):** Full `Work Item` details, active/historical `approvals`, `attachment_metadata`, and recent `audit_entries`.
+- **Response (`200`):** Full `Work Item` details, active/historical `approvals`, `attachment_metadata`, and recent `audit_entries` (comments are served via `GET .../comments`).
 
 #### `PATCH /api/workspaces/:workspaceId/work-items/:workItemId`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
@@ -144,7 +152,7 @@
   "version": 1
 }
 ```
-- **Validation:** Transition to `in_review` is not allowed via generic `PATCH` (must use `/submit-approval`). Conditional update checks `version`; returns `409 VERSION_CONFLICT` on mismatch.
+- **Validation:** Transition to `in_review` is not allowed via generic `PATCH` (must use `/submit-approval`). Generic `PATCH` mutations are rejected with `409 Conflict` (`WORK_ITEM_IN_REVIEW_LOCKED`) while the item is in `in_review` so approvers review an immutable snapshot. Conditional update checks `version`; returns `409 VERSION_CONFLICT` on mismatch.
 - **Response (`200`):** Updated `Work Item` with `version: 2`.
 
 #### `POST /api/workspaces/:workspaceId/work-items/:workItemId/submit-approval`
@@ -180,21 +188,40 @@
 
 ### Comments, Attachments, Audit & Notifications
 
+#### `GET /api/workspaces/:workspaceId/work-items/:workItemId/comments`
+- **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
+- **Query Params:** `cursor`, `limit` (`1..100`, default `50`). Ordered oldest-first (discussion thread order).
+- **Response (`200`):** `{ "data": { "items": [...], "nextCursor": "..." } }`
+
 #### `POST /api/workspaces/:workspaceId/work-items/:workItemId/comments`
-- **Authentication:** Workspace Member
+- **Authentication:** Workspace Member (comments are append-only in Milestone 2)
 - **Request:** `{ "body": "Attached cost estimate for review." }`
-- **Response (`201`):** Created `Comment`, `Audit Entry`, and outbox notification event.
+- **Response (`201`):** Created `Comment`, `Audit Entry`, and outbox notification event (targeting `requester_id` and `assignee_id`, excluding comment author).
 
 #### `POST /api/workspaces/:workspaceId/work-items/:workItemId/attachments`
 - **Authentication:** Workspace Member
 - **Request:** `{ "fileName": "estimate.pdf", "mimeType": "application/pdf", "byteSize": 184320 }`
-- **Response (`201`):** Persists `Attachment Metadata` and returns presigned upload contract (`uploadUrl`, `storageKey`).
+- **Validation:** Enforces max file size `10 MB` (`10485760` bytes) and allowed MIME types (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain`, `text/csv`, `application/json`).
+- **Response (`201`):** Persists `Attachment Metadata` and returns presigned upload contract (`uploadUrl`, `storageKey`) via `ObjectStorageAdapter`.
+
+#### `PUT /api/storage/stub/:storageKey` (Dev/Test Local Stub Only)
+- **Authentication:** Authenticated Session (mounted only when `STORAGE_DRIVER=stub`)
+- **Response (`200`):** Stores uploaded bytes to `LOCAL_STORAGE_DIR` and validates size `<= 10 MB`.
+
+#### `GET /api/workspaces/:workspaceId/work-items/:workItemId/attachments/:attachmentId/download`
+- **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
+- **Response (`200`):** Streams attachment bytes (from local stub in dev/test or S3 in staging) with `Content-Type` and `Content-Disposition: attachment`.
 
 #### `GET /api/workspaces/:workspaceId/audit-entries`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
 - **Query Params:** `entityType`, `entityId`, `cursor`, `limit`.
 - **Response (`200`):** Paginated immutable `Audit Entry` list for the workspace.
 
-#### `GET /api/workspaces/:workspaceId/notifications` & `POST /api/workspaces/:workspaceId/notifications/:notificationId/read`
+#### `GET /api/workspaces/:workspaceId/notifications`, `POST /api/workspaces/:workspaceId/notifications/:notificationId/read` & `POST /api/workspaces/:workspaceId/notifications/read-all`
 - **Authentication:** Workspace Member (scoped strictly to `recipient_user_id = currentUser.id`)
-- **Response (`200`):** Lists or marks in-app notifications as read.
+- **Response (`200`):** Lists in-app notifications (with unread count), marks a single notification read, or atomically marks all unread notifications for the caller in `:workspaceId` as read.
+- **Trigger & Recipient Rules (actor is always excluded):**
+  - `submit-approval` → designated `approver_id` (or all workspace `Owner`/`Admin` members excluding `requester_id` when `approver_id` is `null`).
+  - `approval/decide` → `work_item.requester_id`.
+  - `comment.created` → `work_item.requester_id` and `work_item.assignee_id` (deduplicated).
+  - `invitation.created` → outbound email only to `invitation.email`.

@@ -18,6 +18,8 @@
 - `EMAIL_TRANSPORT=` — Outbound notification email adapter (`stub` in dev/test; `ses` in AWS staging/production).
 - `SES_FROM_EMAIL=` — Verified sender address for Amazon SES (`[TBD — needs decision]` for staging domain).
 - `STORAGE_DRIVER=` — Attachment storage contract mode (`stub` in dev/test; `s3` in AWS staging/production).
+- `LOCAL_STORAGE_DIR=` — Local filesystem directory used when `STORAGE_DRIVER=stub` (default `./tmp/uploads`).
+- `ENABLE_API_DOCS=` — Mounts Scalar interactive OpenAPI UI at `GET /api/docs` (`true` in dev/test; `false` by default in production).
 - `S3_BUCKET_NAME=` — S3 bucket for attachment binaries (`[TBD — needs decision]` for staging bucket name).
 - `S3_REGION=` — AWS region for S3 and SES (e.g., `us-east-1` or `[TBD — needs decision]`).
 - `OTEL_SERVICE_NAME=` — OpenTelemetry service identifier (`orbitdesk-api`, `orbitdesk-worker`, `orbitdesk-web`).

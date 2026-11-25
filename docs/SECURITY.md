@@ -22,7 +22,7 @@
 - **Input Validation:** Every route validates params, query, and body through strict Zod schemas from `packages/contracts` (`unknown` keys stripped or rejected).
 - **Rate Limiting:** Redis-backed sliding-window rate limiter on `/api/auth/login`, `/api/auth/register`, and `/api/invitations/:token/accept` (returns `429 Too Many Requests` with `Retry-After` header and RFC 9457 body).
 - **CSRF & Same-Origin Protection:** Because browser API traffic flows same-origin through `/api/*`, mutating endpoints (`POST`, `PATCH`, `PUT`, `DELETE`) verify that the `Origin` (or `Referer`) header matches the configured application origin and require `Content-Type: application/json`.
-- **Security Headers:** Express applies `helmet` defaults; Next.js applies strict `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and Content-Security-Policy headers.
+- **Security Headers:** Express applies `helmet` defaults; Next.js applies strict `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and Content-Security-Policy headers. When `ENABLE_API_DOCS=true` (non-production only), `GET /api/docs` applies a route-scoped CSP for Scalar without relaxing global app headers.
 - **Tenant Data Isolation:** Every tenant table includes `workspace_id` and enforces composite foreign keys `(workspace_id, entity_id)` in PostgreSQL ([ADR-0005](adr/0005-explicit-workspace-scoping-and-composite-fks.md)).
 - **Invitation Security:** Invitation tokens are 32-byte cryptographically random values, hashed with `SHA-256` in `invitations.token_hash`, valid for 7 days, single-use, revocable by `Owner`/`Admin`, and bound to the invited email address.
 
@@ -31,7 +31,7 @@
 - **Always Log:** Authentication successes/failures, session revocations, workspace membership/role mutations, approval decisions, cross-workspace access denials (`403`), and unhandled `5xx` errors (with `requestId`, `traceId`, `workspaceId`, and `actorUserId`).
 - **File Uploads (`Attachment Metadata`):**
   - Application database stores only validated metadata (`file_name`, `mime_type`, `byte_size`, `storage_key`, `checksum_sha256`).
-  - Allowed MIME types whitelist (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain`, `text/csv`, `application/json`) and max file size (`25 MB`) enforced before issuing presigned S3 upload contracts.
+  - Allowed MIME types whitelist (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain`, `text/csv`, `application/json`) and max file size (`10 MB`) enforced before issuing presigned upload contracts.
 
 ## 5. Security Checklist
 - [ ] Server-side session & live workspace membership authorization enforced on every route
