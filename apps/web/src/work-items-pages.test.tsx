@@ -2,7 +2,13 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AuditEntryDto, WorkItem, WorkspaceMember } from '@orbitdesk/contracts';
+import type {
+  Approval,
+  AuditEntryDto,
+  WorkItem,
+  WorkspaceMember,
+  WorkspaceRole,
+} from '@orbitdesk/contracts';
 
 let mockParams: Record<string, string> = {};
 let mockSearch = '';
@@ -37,6 +43,7 @@ const WORK_ITEM_1_ID = '33333333-3333-4333-8333-333333333333';
 const WORK_ITEM_2_ID = '44444444-4444-4444-8444-444444444444';
 const AUDIT_1_ID = '55555555-5555-4555-8555-555555555555';
 const AUDIT_2_ID = '66666666-6666-4666-8666-666666666666';
+const APPROVAL_1_ID = '77777777-7777-4777-8777-777777777777';
 
 const MEMBERS: WorkspaceMember[] = [
   {
@@ -113,28 +120,54 @@ const AUDIT_2: AuditEntryDto = {
   createdAt: '2026-11-24T11:00:00.000Z',
 };
 
-function renderWithWorkspace(ui: React.ReactElement) {
+const WORK_ITEM_IN_REVIEW: WorkItem = {
+  ...WORK_ITEM_1,
+  status: 'in_review',
+  version: 2,
+  updatedAt: '2026-11-24T12:00:00.000Z',
+};
+
+const PENDING_APPROVAL: Approval = {
+  id: APPROVAL_1_ID,
+  workspaceId: WORKSPACE_ID,
+  workItemId: WORK_ITEM_1_ID,
+  status: 'pending',
+  requestedByUserId: OWNER_ID,
+  approverId: MEMBER_ID,
+  decidedByUserId: null,
+  rationale: null,
+  decidedAt: null,
+  createdAt: '2026-11-24T12:00:00.000Z',
+  updatedAt: '2026-11-24T12:00:00.000Z',
+};
+
+function renderWithWorkspace(
+  ui: React.ReactElement,
+  context: { userId?: string; role?: WorkspaceRole } = {},
+) {
+  const role = context.role ?? 'owner';
+  const user =
+    context.userId === MEMBER_ID
+      ? { id: MEMBER_ID, email: 'maya@acme.test', displayName: 'Maya Member' }
+      : { id: OWNER_ID, email: 'owner@acme.test', displayName: 'Olivia Owner' };
+
   return render(
     <WorkspaceContext.Provider
       value={{
-        user: {
-          id: OWNER_ID,
-          email: 'owner@acme.test',
-          displayName: 'Olivia Owner',
-        },
+        user,
         workspaces: [
           {
             id: WORKSPACE_ID,
             slug: 'acme-ops',
             name: 'Acme Ops',
-            role: 'owner',
+            role,
           },
         ],
         activeWorkspace: {
           id: WORKSPACE_ID,
           slug: 'acme-ops',
           name: 'Acme Ops',
-          role: 'owner',
+          role,
         },
         refreshAuth: vi.fn().mockResolvedValue(undefined),
       }}
@@ -664,6 +697,273 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
     await waitFor(() => {
       expect(screen.getByText('v3')).toBeTruthy();
       expect(screen.getAllByText('Completed').length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('requests approval, excludes the requester from approver options, and shows the Pending badge', async () => {
+    const submittedBodies: unknown[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.endsWith('/submit-approval') && init?.method === 'POST') {
+        submittedBodies.push(JSON.parse(String(init.body)));
+        return Promise.resolve(
+          createJsonResponse(
+            {
+              data: {
+                workItem: WORK_ITEM_IN_REVIEW,
+                approval: PENDING_APPROVAL,
+                auditEntry: {
+                  ...AUDIT_1,
+                  id: AUDIT_2_ID,
+                  entityType: 'approval',
+                  entityId: APPROVAL_1_ID,
+                  action: 'approval.submitted',
+                },
+              },
+              meta: { requestId: 'req_submit' },
+            },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: {
+              workItem: WORK_ITEM_1,
+              approvals: [],
+              attachments: [],
+              auditEntries: [AUDIT_1],
+            },
+            meta: { requestId: 'req_detail' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    expect(await screen.findByText('No active approval request')).toBeTruthy();
+    const approverSelect = screen.getByLabelText('Approver');
+    expect(within(approverSelect).queryByRole('option', { name: 'Olivia Owner' })).toBeNull();
+
+    fireEvent.change(approverSelect, { target: { value: MEMBER_ID } });
+    fireEvent.click(screen.getByRole('button', { name: 'Request Approval' }));
+
+    expect(await screen.findByText('Pending')).toBeTruthy();
+    expect(submittedBodies).toEqual([{ approverId: MEMBER_ID, version: 1 }]);
+    expect(screen.getByRole('status').textContent).toContain('Submitted for approval (v2).');
+  });
+
+  it('disables the approval decisions for the requester with an explicit explanation', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: {
+              workItem: WORK_ITEM_IN_REVIEW,
+              approvals: [PENDING_APPROVAL],
+              attachments: [],
+              auditEntries: [AUDIT_1],
+            },
+            meta: { requestId: 'req_detail' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />, { userId: OWNER_ID, role: 'owner' });
+
+    await screen.findByRole('heading', { name: 'Provision staging database access' });
+    expect(screen.getByText('Requesters cannot approve their own work item.')).toBeTruthy();
+
+    for (const name of ['Approve', 'Request Changes', 'Reject']) {
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+
+  it('requires a rationale for Request Changes and Reject before sending the decision', async () => {
+    const rejectedItem: WorkItem = {
+      ...WORK_ITEM_IN_REVIEW,
+      status: 'rejected',
+      version: 3,
+      updatedAt: '2026-11-24T13:00:00.000Z',
+    };
+    const rejectedApproval: Approval = {
+      ...PENDING_APPROVAL,
+      status: 'rejected',
+      decidedByUserId: MEMBER_ID,
+      rationale: 'Needs more detail.',
+      decidedAt: '2026-11-24T13:00:00.000Z',
+    };
+    const decisionBodies: unknown[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.endsWith('/approval/decide') && init?.method === 'POST') {
+        decisionBodies.push(JSON.parse(String(init.body)));
+        return Promise.resolve(
+          createJsonResponse(
+            {
+              data: {
+                workItem: rejectedItem,
+                approval: rejectedApproval,
+                auditEntry: {
+                  ...AUDIT_1,
+                  id: AUDIT_2_ID,
+                  entityType: 'approval',
+                  entityId: APPROVAL_1_ID,
+                  action: 'approval.decided',
+                },
+              },
+              meta: { requestId: 'req_decide' },
+            },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: {
+              workItem: WORK_ITEM_IN_REVIEW,
+              approvals: [PENDING_APPROVAL],
+              attachments: [],
+              auditEntries: [AUDIT_1],
+            },
+            meta: { requestId: 'req_detail' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />, { userId: MEMBER_ID, role: 'member' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+
+    const rationaleInput = screen.getByLabelText('Rationale') as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(rationaleInput.getAttribute('aria-invalid')).toBe('true');
+      expect(rationaleInput.getAttribute('aria-describedby')).toContain('approval-rationale-error');
+      expect(document.activeElement).toBe(rationaleInput);
+    });
+    expect(decisionBodies).toHaveLength(0);
+
+    fireEvent.change(rationaleInput, { target: { value: 'Needs more detail.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+
+    await waitFor(() => {
+      expect(decisionBodies).toEqual([
+        { decision: 'rejected', rationale: 'Needs more detail.', version: 2 },
+      ]);
+    });
+    expect(
+      await screen.findByText(
+        'Approval recorded: Rejected. Work Item status is now Rejected (v3).',
+      ),
+    ).toBeTruthy();
+    expect(screen.getAllByText('Rejected').length).toBeGreaterThan(0);
+  });
+
+  it('shows an accessible alert with Reload latest state on a 409 approval conflict', async () => {
+    const approvedApproval: Approval = {
+      ...PENDING_APPROVAL,
+      status: 'approved',
+      decidedByUserId: MEMBER_ID,
+      rationale: null,
+      decidedAt: '2026-11-24T13:00:00.000Z',
+    };
+    let detailCalls = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.endsWith('/approval/decide') && init?.method === 'POST') {
+        return Promise.resolve(
+          createJsonResponse(
+            {
+              type: 'https://orbitdesk.example/problems/version-conflict',
+              title: 'Version Conflict',
+              status: 409,
+              detail: 'Work item was modified by another request. Reload the latest version.',
+              code: 'VERSION_CONFLICT',
+              requestId: 'req_conflict_approval',
+            },
+            { status: 409 },
+          ),
+        );
+      }
+      detailCalls += 1;
+      const workItem =
+        detailCalls === 1
+          ? WORK_ITEM_IN_REVIEW
+          : { ...WORK_ITEM_IN_REVIEW, status: 'completed' as const, version: 3 };
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: {
+              workItem,
+              approvals: detailCalls === 1 ? [PENDING_APPROVAL] : [approvedApproval],
+              attachments: [],
+              auditEntries: [AUDIT_1],
+            },
+            meta: { requestId: `req_detail_${detailCalls}` },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />, { userId: MEMBER_ID, role: 'member' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Version Conflict');
+    expect(alert.textContent).toContain('req_conflict_approval');
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reload latest state' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('v3')).toBeTruthy();
     });
     expect(screen.queryByRole('alert')).toBeNull();
   });

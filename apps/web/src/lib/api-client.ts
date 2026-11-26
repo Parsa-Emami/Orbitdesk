@@ -1,6 +1,7 @@
 import {
   acceptInvitationSuccessEnvelopeSchema,
   apiSuccessEnvelopeSchema,
+  approvalActionSuccessEnvelopeSchema,
   authResponseSchema,
   createInvitationSuccessEnvelopeSchema,
   createWorkItemSuccessEnvelopeSchema,
@@ -16,6 +17,7 @@ import {
   workItemDetailSuccessEnvelopeSchema,
   type AcceptInvitationResponse,
   type ApiSuccessEnvelope,
+  type ApprovalActionResponse,
   type AuthResponse,
   type AuthWorkspaceSummary,
   type CreateInvitationRequest,
@@ -24,6 +26,7 @@ import {
   type CreateWorkItemResponse,
   type CreateWorkspaceRequest,
   type CreateWorkspaceResponse,
+  type DecideApprovalBody,
   type ListAuditEntriesQuery,
   type ListAuditEntriesResponse,
   type ListWorkItemsQuery,
@@ -34,6 +37,7 @@ import {
   type ProblemFieldError,
   type RegisterRequest,
   type RegisterResponse,
+  type SubmitApprovalBody,
   type UpdateMemberRoleRequest,
   type UpdateMemberRoleResponse,
   type UpdateWorkItemRequest,
@@ -406,6 +410,40 @@ export function updateWorkItem(
       method: 'PATCH',
       body: input,
       parseEnvelope: (raw) => updateWorkItemSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function submitApproval(
+  workspaceId: string,
+  workItemId: string,
+  input: SubmitApprovalBody,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ApprovalActionResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}/submit-approval`,
+    {
+      method: 'POST',
+      body: input,
+      parseEnvelope: (raw) => approvalActionSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function decideApproval(
+  workspaceId: string,
+  workItemId: string,
+  input: DecideApprovalBody,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ApprovalActionResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}/approval/decide`,
+    {
+      method: 'POST',
+      body: input,
+      parseEnvelope: (raw) => approvalActionSuccessEnvelopeSchema.parse(raw),
       fetchImpl,
     },
   );

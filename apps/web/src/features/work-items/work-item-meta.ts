@@ -1,4 +1,5 @@
 import type {
+  ApprovalStatus,
   AuditEntryDto,
   WorkItemKind,
   WorkItemPriority,
@@ -31,6 +32,16 @@ export const WORK_ITEM_PRIORITY_META: Record<
   medium: { label: 'Medium', variant: 'info' },
   high: { label: 'High', variant: 'warning' },
   urgent: { label: 'Urgent', variant: 'danger' },
+};
+
+export const APPROVAL_STATUS_META: Record<
+  ApprovalStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  pending: { label: 'Pending', variant: 'info' },
+  approved: { label: 'Approved', variant: 'success' },
+  changes_requested: { label: 'Changes Requested', variant: 'warning' },
+  rejected: { label: 'Rejected', variant: 'danger' },
 };
 
 export const ALLOWED_STATUS_TRANSITIONS: Record<WorkItemStatus, readonly WorkItemStatus[]> = {

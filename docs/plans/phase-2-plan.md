@@ -460,14 +460,16 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 - Handles `409 Conflict` / `403 Forbidden` with an accessible `role="alert"` and `"Reload latest state"` button.
 
 **Acceptance criteria:**
-- [ ] Submitting for approval transitions the UI to `in_review` and displays the `Pending` approval badge.
-- [ ] Requester sees disabled decision buttons with the explicit self-approval explanation; an authorized `Approver` can approve, request changes, or reject and immediately see updated status + new `Audit Entry`.
-- [ ] Component tests verify requester disabled state, rationale validation, and `409` reload recovery.
+- [x] Submitting for approval transitions the UI to `in_review` and displays the `Pending` approval badge.
+- [x] Requester sees disabled decision buttons with the explicit self-approval explanation; an authorized `Approver` can approve, request changes, or reject and immediately see updated status + new `Audit Entry`.
+- [x] Component tests verify requester disabled state, rationale validation, and `409` reload recovery.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Walk through Flow 3 in `docs/UX_FLOWS.md` via keyboard only.
+- [x] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Walk through Flow 3 in `docs/UX_FLOWS.md` via keyboard only.
+
+**Implementation note:** `approval-panel.tsx` owns both actions via new `submitApproval`/`decideApproval` helpers in `api-client.ts` (both parsed with `approvalActionSuccessEnvelopeSchema`), while `work-item-detail.tsx` keeps the `approvals` array from the detail response and merges each action response into local state (approval + audit entry prepended, deduped by id) so the status badge, panel and Audit History update without a refetch. Decision gating mirrors the server rule — Owners/Admins and the designated approver may decide, a requester never may — and the disallowed cases explain themselves instead of offering a dead end (`Requesters cannot approve their own work item.` for the requester, the role sentence otherwise). Rationale is required client-side for `changes_requested`/`rejected` (`aria-invalid` + `aria-describedby` + focus on the textarea) on top of the contract-level check, and `409`/`403` responses render a `role="alert"` with `Reload latest state`. After a successful mutation focus moves to the panel heading, because the controls it replaces are removed from the DOM. Verified with a keyboard-only Flow 3 walk on real servers (seeded `search-check-ops` workspace, two accounts): the requester saw `Pending`, the approver names and three disabled decisions with the self-approval explanation; signing in as the designated member approver, Tab reached the rationale textarea and then `Approve`, and Enter produced `Approval recorded: Approved. Work Item status is now Completed (v3).`, the `Completed` badge, an `approval.decided` Audit Entry and focus on the approval heading with no alerts.
 
 **Dependencies:** Task 6
 

@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 import type {
+  Approval,
+  ApprovalActionResponse,
   AuditEntryDto,
   WorkItem,
   WorkItemStatus,
@@ -15,8 +17,10 @@ import {
   updateWorkItem,
 } from '../../lib/api-client.js';
 import { useWorkspaceContext } from '../workspace/workspace-context.js';
+import { ApprovalPanel } from './approval-panel.js';
 import {
   ALLOWED_STATUS_TRANSITIONS,
+  APPROVAL_STATUS_META,
   STATUS_TRANSITION_BUTTONS,
   WORK_ITEM_KIND_META,
   WORK_ITEM_PRIORITY_META,
@@ -38,9 +42,10 @@ interface AlertState {
 }
 
 export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
-  const { activeWorkspace } = useWorkspaceContext();
+  const { activeWorkspace, user } = useWorkspaceContext();
 
   const [workItem, setWorkItem] = React.useState<WorkItem | null>(null);
+  const [approvals, setApprovals] = React.useState<Approval[]>([]);
   const [auditEntries, setAuditEntries] = React.useState<AuditEntryDto[]>([]);
   const [members, setMembers] = React.useState<WorkspaceMember[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -59,6 +64,7 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
         listWorkspaceMembers(activeWorkspace.id).catch(() => null),
       ]);
       setWorkItem(detailRes.data.workItem);
+      setApprovals(detailRes.data.approvals);
       setAuditEntries(detailRes.data.auditEntries);
       if (membersRes !== null) {
         setMembers(membersRes.data.members);
@@ -137,6 +143,23 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
     } finally {
       setPendingStatus(null);
     }
+  }
+
+  function handleApprovalUpdated(result: ApprovalActionResponse) {
+    setWorkItem(result.workItem);
+    setApprovals((prev) => [
+      result.approval,
+      ...prev.filter((approval) => approval.id !== result.approval.id),
+    ]);
+    setAuditEntries((prev) => [
+      result.auditEntry,
+      ...prev.filter((entry) => entry.id !== result.auditEntry.id),
+    ]);
+    setStatusMessage(
+      result.approval.status === 'pending'
+        ? `Submitted for approval (v${result.workItem.version}).`
+        : `Approval recorded: ${APPROVAL_STATUS_META[result.approval.status].label}. Work Item status is now ${WORK_ITEM_STATUS_META[result.workItem.status].label} (v${result.workItem.version}).`,
+    );
   }
 
   const queueHref = `/w/${encodeURIComponent(activeWorkspace.slug)}/work-items`;
@@ -326,6 +349,16 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
           </div>
         )}
       </section>
+
+      <ApprovalPanel
+        workItem={workItem}
+        approvals={approvals}
+        members={members}
+        currentUserId={user.id}
+        currentUserRole={activeWorkspace.role}
+        onUpdated={handleApprovalUpdated}
+        onReloadRequested={() => void loadDetail()}
+      />
 
       <section
         aria-labelledby="audit-timeline-heading"
