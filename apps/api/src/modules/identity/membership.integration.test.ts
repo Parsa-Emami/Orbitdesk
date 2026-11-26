@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  approvalActionSuccessEnvelopeSchema,
   authSuccessEnvelopeSchema,
+  createWorkItemSuccessEnvelopeSchema,
   createWorkspaceSuccessEnvelopeSchema,
   listWorkspaceMembersSuccessEnvelopeSchema,
   problemDetailsSchema,
@@ -17,6 +19,9 @@ import { runMigrations } from '../../db/migrate.js';
 import { createLogger } from '../../lib/logger.js';
 import { createSessionAuthMiddleware } from '../../middleware/session-auth.js';
 import { createWorkspaceGuardMiddleware } from '../../middleware/workspace-guard.js';
+import { createApprovalsService } from '../work-items/approvals.service.js';
+import { createWorkItemsRouter } from '../work-items/work-items.routes.js';
+import { createWorkItemsService } from '../work-items/work-items.service.js';
 import { createAuthRouter } from './auth.routes.js';
 import { createAuthService } from './auth.service.js';
 import { createMembershipRouter } from './membership.routes.js';
@@ -65,6 +70,12 @@ describe('membership listing, role updates, removal, and Last-Owner Guard integr
     const membershipService = createMembershipService({
       db: dbClient.db,
     });
+    const workItemsService = createWorkItemsService({
+      db: dbClient.db,
+    });
+    const approvalsService = createApprovalsService({
+      db: dbClient.db,
+    });
     const requireSession = createSessionAuthMiddleware({
       db: dbClient.db,
       cookieName: COOKIE_NAME,
@@ -100,6 +111,10 @@ describe('membership listing, role updates, removal, and Last-Owner Guard integr
             requireWorkspaceMember,
             registerWorkspaceRoutes: (scopedRouter) => {
               scopedRouter.use('/members', createMembershipRouter({ membershipService }));
+              scopedRouter.use(
+                '/work-items',
+                createWorkItemsRouter({ workItemsService, approvalsService }),
+              );
             },
           }),
         );
@@ -526,5 +541,272 @@ describe('membership listing, role updates, removal, and Last-Owner Guard integr
       previousRole: 'member',
       selfLeave: true,
     });
+  });
+
+  it('atomically unassigns pending approver_id on Owner/Admin -> Member downgrade without affecting decided or other-workspace approvals', async () => {
+    const app = buildTestApp();
+    const owner1 = await registerUser(app, 'test-mem-ap-o1@example.com', 'AP Downgrade Owner 1');
+    const owner2 = await registerUser(app, 'test-mem-ap-o2@example.com', 'AP Downgrade Owner 2');
+    const admin = await registerUser(app, 'test-mem-ap-adm@example.com', 'AP Downgrade Admin');
+    const requester = await registerUser(app, 'test-mem-ap-req@example.com', 'AP Downgrade Req');
+
+    const wsA = await createWorkspace(app, owner1.cookie, 'test-mem-ap-a', 'AP Downgrade WS A');
+    const wsB = await createWorkspace(app, owner1.cookie, 'test-mem-ap-b', 'AP Downgrade WS B');
+    await addMembership(wsA, owner2.userId, 'owner');
+    await addMembership(wsA, admin.userId, 'admin');
+    await addMembership(wsA, requester.userId, 'member');
+    await addMembership(wsB, admin.userId, 'admin');
+    await addMembership(wsB, requester.userId, 'member');
+
+    async function createAndSubmit(workspaceId: string, title: string, approverId: string) {
+      const createRes = await request(app)
+        .post(`/api/workspaces/${workspaceId}/work-items`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', requester.cookie)
+        .send({ kind: 'request', title });
+      expect(createRes.status).toBe(201);
+      const workItem = createWorkItemSuccessEnvelopeSchema.parse(createRes.body).data.workItem;
+
+      const submitRes = await request(app)
+        .post(`/api/workspaces/${workspaceId}/work-items/${workItem.id}/submit-approval`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', requester.cookie)
+        .send({ approverId, version: 1 });
+      expect(submitRes.status).toBe(200);
+      return approvalActionSuccessEnvelopeSchema.parse(submitRes.body).data;
+    }
+
+    const pendingForAdminA = await createAndSubmit(wsA, 'WS A pending for admin', admin.userId);
+    const pendingForOwner2A = await createAndSubmit(wsA, 'WS A pending for owner2', owner2.userId);
+    const decidedForAdminA = await createAndSubmit(wsA, 'WS A decided by admin', admin.userId);
+    const pendingForAdminB = await createAndSubmit(wsB, 'WS B pending for admin', admin.userId);
+
+    // Decide one approval in wsA before downgrade
+    const decideRes = await request(app)
+      .post(`/api/workspaces/${wsA}/work-items/${decidedForAdminA.workItem.id}/approval/decide`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie)
+      .send({ decision: 'approved', version: 2 });
+    expect(decideRes.status).toBe(200);
+
+    // Downgrading Owner2 -> Admin preserves approver_id
+    const ownerToAdminRes = await request(app)
+      .patch(`/api/workspaces/${wsA}/members/${owner2.userId}`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', owner1.cookie)
+      .send({ role: 'admin' });
+    expect(ownerToAdminRes.status).toBe(200);
+
+    const owner2AfterAdmin = await dbClient.db
+      .selectFrom('approvals')
+      .select('approver_id')
+      .where('id', '=', pendingForOwner2A.approval.id)
+      .executeTakeFirstOrThrow();
+    expect(owner2AfterAdmin.approver_id).toBe(owner2.userId);
+
+    // Downgrading Admin -> Member and Owner2 (now Admin) -> Member unassigns pending approvals in wsA
+    expect(
+      (
+        await request(app)
+          .patch(`/api/workspaces/${wsA}/members/${admin.userId}`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner1.cookie)
+          .send({ role: 'member' })
+      ).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await request(app)
+          .patch(`/api/workspaces/${wsA}/members/${owner2.userId}`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner1.cookie)
+          .send({ role: 'member' })
+      ).status,
+    ).toBe(200);
+
+    const [adminPendingRow, owner2PendingRow, adminDecidedRow, wsBPendingRow] = await Promise.all([
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', pendingForAdminA.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', pendingForOwner2A.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', decidedForAdminA.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', pendingForAdminB.approval.id)
+        .executeTakeFirstOrThrow(),
+    ]);
+
+    expect(adminPendingRow.approver_id).toBeNull();
+    expect(owner2PendingRow.approver_id).toBeNull();
+    expect(adminDecidedRow.approver_id).toBe(admin.userId);
+    expect(wsBPendingRow.approver_id).toBe(admin.userId);
+
+    // Downgraded Member can no longer decide the unassigned pending approval
+    const blockedDecideRes = await request(app)
+      .post(`/api/workspaces/${wsA}/work-items/${pendingForAdminA.workItem.id}/approval/decide`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie)
+      .send({ decision: 'approved', version: 2 });
+    expect(blockedDecideRes.status).toBe(403);
+    expect(problemDetailsSchema.parse(blockedDecideRes.body).code).toBe('INSUFFICIENT_ROLE');
+  });
+
+  it('atomically clears pending approver_id and work_items.assignee_id on member removal and self-leave', async () => {
+    const app = buildTestApp();
+    const owner = await registerUser(app, 'test-mem-rm-o@example.com', 'RM Cleanup Owner');
+    const admin = await registerUser(app, 'test-mem-rm-a@example.com', 'RM Cleanup Admin');
+    const member = await registerUser(app, 'test-mem-rm-m@example.com', 'RM Cleanup Member');
+
+    const wsA = await createWorkspace(app, owner.cookie, 'test-mem-rm-a', 'RM Cleanup WS A');
+    const wsB = await createWorkspace(app, owner.cookie, 'test-mem-rm-b', 'RM Cleanup WS B');
+    await addMembership(wsA, admin.userId, 'admin');
+    await addMembership(wsA, member.userId, 'member');
+    await addMembership(wsB, member.userId, 'member');
+
+    async function createAssignedItem(workspaceId: string, title: string, assigneeId: string) {
+      const res = await request(app)
+        .post(`/api/workspaces/${workspaceId}/work-items`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', owner.cookie)
+        .send({ kind: 'request', title, assigneeId });
+      expect(res.status).toBe(201);
+      return createWorkItemSuccessEnvelopeSchema.parse(res.body).data.workItem;
+    }
+
+    const memberPendingItemA = await createAssignedItem(wsA, 'Member pending A', member.userId);
+    const memberDecidedItemA = await createAssignedItem(wsA, 'Member decided A', member.userId);
+    const memberPendingItemB = await createAssignedItem(wsB, 'Member pending B', member.userId);
+    const adminPendingItemA = await createAssignedItem(wsA, 'Admin pending A', admin.userId);
+
+    const submitMemberPendingA = approvalActionSuccessEnvelopeSchema.parse(
+      (
+        await request(app)
+          .post(`/api/workspaces/${wsA}/work-items/${memberPendingItemA.id}/submit-approval`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner.cookie)
+          .send({ approverId: member.userId, version: 1 })
+      ).body,
+    ).data;
+
+    const submitMemberDecidedA = approvalActionSuccessEnvelopeSchema.parse(
+      (
+        await request(app)
+          .post(`/api/workspaces/${wsA}/work-items/${memberDecidedItemA.id}/submit-approval`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner.cookie)
+          .send({ approverId: member.userId, version: 1 })
+      ).body,
+    ).data;
+
+    expect(
+      (
+        await request(app)
+          .post(`/api/workspaces/${wsA}/work-items/${memberDecidedItemA.id}/approval/decide`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', member.cookie)
+          .send({ decision: 'approved', version: 2 })
+      ).status,
+    ).toBe(200);
+
+    const submitMemberPendingB = approvalActionSuccessEnvelopeSchema.parse(
+      (
+        await request(app)
+          .post(`/api/workspaces/${wsB}/work-items/${memberPendingItemB.id}/submit-approval`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner.cookie)
+          .send({ approverId: member.userId, version: 1 })
+      ).body,
+    ).data;
+
+    const submitAdminPendingA = approvalActionSuccessEnvelopeSchema.parse(
+      (
+        await request(app)
+          .post(`/api/workspaces/${wsA}/work-items/${adminPendingItemA.id}/submit-approval`)
+          .set('Origin', ALLOWED_ORIGIN)
+          .set('Cookie', owner.cookie)
+          .send({ approverId: admin.userId, version: 1 })
+      ).body,
+    ).data;
+
+    // Owner removes member from wsA -> 204
+    const removeMemberRes = await request(app)
+      .delete(`/api/workspaces/${wsA}/members/${member.userId}`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', owner.cookie);
+    expect(removeMemberRes.status).toBe(204);
+
+    // Admin self-leaves wsA -> 204
+    const adminSelfLeaveRes = await request(app)
+      .delete(`/api/workspaces/${wsA}/members/${admin.userId}`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie);
+    expect(adminSelfLeaveRes.status).toBe(204);
+
+    const [
+      memberPendingApprovalA,
+      memberDecidedApprovalA,
+      memberPendingApprovalB,
+      adminPendingApprovalA,
+      memberWorkItemA,
+      memberWorkItemB,
+      adminWorkItemA,
+    ] = await Promise.all([
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', submitMemberPendingA.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', submitMemberDecidedA.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', submitMemberPendingB.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('approvals')
+        .select('approver_id')
+        .where('id', '=', submitAdminPendingA.approval.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('work_items')
+        .select('assignee_id')
+        .where('id', '=', memberPendingItemA.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('work_items')
+        .select('assignee_id')
+        .where('id', '=', memberPendingItemB.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('work_items')
+        .select('assignee_id')
+        .where('id', '=', adminPendingItemA.id)
+        .executeTakeFirstOrThrow(),
+    ]);
+
+    expect(memberPendingApprovalA.approver_id).toBeNull();
+    expect(adminPendingApprovalA.approver_id).toBeNull();
+    expect(memberDecidedApprovalA.approver_id).toBe(member.userId);
+    expect(memberPendingApprovalB.approver_id).toBe(member.userId);
+
+    expect(memberWorkItemA.assignee_id).toBeNull();
+    expect(adminWorkItemA.assignee_id).toBeNull();
+    expect(memberWorkItemB.assignee_id).toBe(member.userId);
   });
 });

@@ -189,6 +189,20 @@ describe('submit-approval transitions, approval outbox fan-out, and in_review lo
       .send(body);
   }
 
+  function decideApproval(
+    app: ReturnType<typeof buildTestApp>,
+    cookie: string,
+    workspaceId: string,
+    workItemId: string,
+    body: Record<string, unknown>,
+  ) {
+    return request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items/${workItemId}/approval/decide`)
+      .set('Cookie', cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send(body);
+  }
+
   beforeAll(async () => {
     dbClient = createDbClient(DATABASE_URL);
     await runMigrations({ pool: dbClient.pool, migrationsDir });
@@ -447,5 +461,447 @@ describe('submit-approval transitions, approval outbox fan-out, and in_review lo
     expect(detail.workItem.status).toBe('in_review');
     expect(detail.workItem.version).toBe(2);
     expect(detail.workItem.title).toBe('Draft Q4 budget');
+  });
+
+  it('approves a pending item via designated Member and via Admin on unassigned approval', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `ap-dec-o-${suffix}@example.com`, 'AP Dec Owner');
+    const admin = await registerUser(app, `ap-dec-a-${suffix}@example.com`, 'AP Dec Admin');
+    const designatedMember = await registerUser(
+      app,
+      `ap-dec-m-${suffix}@example.com`,
+      'AP Dec Member',
+    );
+    const workspaceId = await createWorkspace(app, owner.cookie, `ap-dec-${suffix}`, 'AP Dec WS');
+    await addMember(workspaceId, admin.userId, 'admin');
+    await addMember(workspaceId, designatedMember.userId, 'member');
+
+    // Designated member approves
+    const item1 = await createWorkItem(app, owner.cookie, workspaceId, 'Approve cloud spend');
+    const submit1 = await submitApproval(app, owner.cookie, workspaceId, item1.id, {
+      approverId: designatedMember.userId,
+      version: 1,
+    });
+    expect(submit1.status).toBe(200);
+
+    const approveRes1 = await decideApproval(app, designatedMember.cookie, workspaceId, item1.id, {
+      decision: 'approved',
+      rationale: 'Budget looks solid',
+      version: 2,
+    });
+    expect(approveRes1.status).toBe(200);
+    const data1 = approvalActionSuccessEnvelopeSchema.parse(approveRes1.body).data;
+    expect(data1.workItem.status).toBe('completed');
+    expect(data1.workItem.version).toBe(3);
+    expect(data1.approval.status).toBe('approved');
+    expect(data1.approval.decidedByUserId).toBe(designatedMember.userId);
+    expect(data1.approval.decidedAt).not.toBeNull();
+    expect(data1.approval.rationale).toBe('Budget looks solid');
+    expect(data1.auditEntry.entityType).toBe('approval');
+    expect(data1.auditEntry.entityId).toBe(data1.approval.id);
+    expect(data1.auditEntry.action).toBe('approval.decided');
+
+    const outbox1 = await dbClient.db
+      .selectFrom('outbox_events')
+      .select(['idempotency_key', 'event_type', 'payload'])
+      .where('workspace_id', '=', workspaceId)
+      .where('event_type', '=', 'approval.decided')
+      .execute();
+    expect(outbox1).toHaveLength(1);
+    expect(outbox1[0]?.idempotency_key).toBe(
+      `approval.decided:${data1.approval.id}:${owner.userId}`,
+    );
+    expect(outbox1[0]?.payload['recipientUserId']).toBe(owner.userId);
+    expect(outbox1[0]?.payload['decision']).toBe('approved');
+
+    // Admin approves an unassigned pending approval (without rationale)
+    const item2 = await createWorkItem(app, owner.cookie, workspaceId, 'Approve SOC2 vendor');
+    const submit2 = await submitApproval(app, owner.cookie, workspaceId, item2.id, {
+      version: 1,
+    });
+    expect(submit2.status).toBe(200);
+
+    const approveRes2 = await decideApproval(app, admin.cookie, workspaceId, item2.id, {
+      decision: 'approved',
+      version: 2,
+    });
+    expect(approveRes2.status).toBe(200);
+    const data2 = approvalActionSuccessEnvelopeSchema.parse(approveRes2.body).data;
+    expect(data2.workItem.status).toBe('completed');
+    expect(data2.workItem.version).toBe(3);
+    expect(data2.approval.status).toBe('approved');
+    expect(data2.approval.decidedByUserId).toBe(admin.userId);
+    expect(data2.approval.rationale).toBeNull();
+  });
+
+  it('handles changes_requested with rationale validation, unlocks PATCH, and supports full re-submission cycle', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const requester = await registerUser(app, `ap-chg-r-${suffix}@example.com`, 'AP Chg Requester');
+    const approver = await registerUser(app, `ap-chg-a-${suffix}@example.com`, 'AP Chg Approver');
+    const workspaceId = await createWorkspace(
+      app,
+      requester.cookie,
+      `ap-chg-${suffix}`,
+      'AP Chg WS',
+    );
+    await addMember(workspaceId, approver.userId, 'admin');
+
+    const workItem = await createWorkItem(
+      app,
+      requester.cookie,
+      workspaceId,
+      'Provision staging VPC',
+    );
+    const submit1 = await submitApproval(app, requester.cookie, workspaceId, workItem.id, {
+      approverId: approver.userId,
+      version: 1,
+    });
+    expect(submit1.status).toBe(200);
+
+    // Missing and blank rationale -> 422 VALIDATION_ERROR on rationale
+    for (const badBody of [
+      { decision: 'changes_requested', version: 2 },
+      { decision: 'changes_requested', rationale: '   ', version: 2 },
+    ]) {
+      const badRes = await decideApproval(app, approver.cookie, workspaceId, workItem.id, badBody);
+      expect(badRes.status).toBe(422);
+      const problem = problemDetailsSchema.parse(badRes.body);
+      expect(problem.code).toBe('VALIDATION_ERROR');
+      expect(problem.errors?.[0]?.field).toBe('rationale');
+    }
+
+    // Valid changes_requested moves item back to open (version 3)
+    const changeRes = await decideApproval(app, approver.cookie, workspaceId, workItem.id, {
+      decision: 'changes_requested',
+      rationale: 'Add CIDR allocation table',
+      version: 2,
+    });
+    expect(changeRes.status).toBe(200);
+    const changeData = approvalActionSuccessEnvelopeSchema.parse(changeRes.body).data;
+    expect(changeData.workItem.status).toBe('open');
+    expect(changeData.workItem.version).toBe(3);
+    expect(changeData.approval.status).toBe('changes_requested');
+    expect(changeData.approval.rationale).toBe('Add CIDR allocation table');
+
+    // Requester can now PATCH the open item (version 4)
+    const patchRes = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${workItem.id}`)
+      .set('Cookie', requester.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ description: 'Added 10.20.0.0/16 CIDR table', version: 3 });
+    expect(patchRes.status).toBe(200);
+    expect(updateWorkItemSuccessEnvelopeSchema.parse(patchRes.body).data.workItem.version).toBe(4);
+
+    // Re-submit for approval (version 5)
+    const submit2 = await submitApproval(app, requester.cookie, workspaceId, workItem.id, {
+      approverId: approver.userId,
+      version: 4,
+    });
+    expect(submit2.status).toBe(200);
+    const submit2Data = approvalActionSuccessEnvelopeSchema.parse(submit2.body).data;
+    expect(submit2Data.workItem.status).toBe('in_review');
+    expect(submit2Data.workItem.version).toBe(5);
+    expect(submit2Data.approval.status).toBe('pending');
+    expect(submit2Data.approval.id).not.toBe(changeData.approval.id);
+
+    // Approver approves second submission (completed, version 6)
+    const approveRes = await decideApproval(app, approver.cookie, workspaceId, workItem.id, {
+      decision: 'approved',
+      version: 5,
+    });
+    expect(approveRes.status).toBe(200);
+    const approveData = approvalActionSuccessEnvelopeSchema.parse(approveRes.body).data;
+    expect(approveData.workItem.status).toBe('completed');
+    expect(approveData.workItem.version).toBe(6);
+
+    // GET /work-items/:id lists both approvals
+    const detailRes = await request(app)
+      .get(`/api/workspaces/${workspaceId}/work-items/${workItem.id}`)
+      .set('Cookie', requester.cookie);
+    expect(detailRes.status).toBe(200);
+    const detail = workItemDetailSuccessEnvelopeSchema.parse(detailRes.body).data;
+    expect(detail.approvals).toHaveLength(2);
+    expect(detail.approvals.map((a) => a.status).sort()).toEqual(['approved', 'changes_requested']);
+  });
+
+  it('rejects a pending approval with mandatory rationale and writes audit + outbox records', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const requester = await registerUser(app, `ap-rjt-r-${suffix}@example.com`, 'AP Rjt Requester');
+    const approver = await registerUser(app, `ap-rjt-a-${suffix}@example.com`, 'AP Rjt Approver');
+    const workspaceId = await createWorkspace(
+      app,
+      requester.cookie,
+      `ap-rjt-${suffix}`,
+      'AP Rjt WS',
+    );
+    await addMember(workspaceId, approver.userId, 'admin');
+
+    const workItem = await createWorkItem(app, requester.cookie, workspaceId, 'Unbudgeted tool');
+    expect(
+      (await submitApproval(app, requester.cookie, workspaceId, workItem.id, { version: 1 }))
+        .status,
+    ).toBe(200);
+
+    const missingRationaleRes = await decideApproval(
+      app,
+      approver.cookie,
+      workspaceId,
+      workItem.id,
+      { decision: 'rejected', rationale: '  ', version: 2 },
+    );
+    expect(missingRationaleRes.status).toBe(422);
+    expect(problemDetailsSchema.parse(missingRationaleRes.body).code).toBe('VALIDATION_ERROR');
+
+    const rejectRes = await decideApproval(app, approver.cookie, workspaceId, workItem.id, {
+      decision: 'rejected',
+      rationale: 'Out of Q4 budget scope',
+      version: 2,
+    });
+    expect(rejectRes.status).toBe(200);
+    const data = approvalActionSuccessEnvelopeSchema.parse(rejectRes.body).data;
+    expect(data.workItem.status).toBe('rejected');
+    expect(data.workItem.version).toBe(3);
+    expect(data.approval.status).toBe('rejected');
+    expect(data.approval.rationale).toBe('Out of Q4 budget scope');
+    expect(data.auditEntry.action).toBe('approval.decided');
+
+    const outboxRows = await dbClient.db
+      .selectFrom('outbox_events')
+      .select(['idempotency_key', 'payload'])
+      .where('workspace_id', '=', workspaceId)
+      .where('event_type', '=', 'approval.decided')
+      .execute();
+    expect(outboxRows).toHaveLength(1);
+    expect(outboxRows[0]?.idempotency_key).toBe(
+      `approval.decided:${data.approval.id}:${requester.userId}`,
+    );
+    expect(outboxRows[0]?.payload['decision']).toBe('rejected');
+    expect(outboxRows[0]?.payload['rationale']).toBe('Out of Q4 budget scope');
+  });
+
+  it('forbids self-approval even when requester is Owner or Admin', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `ap-self-o-${suffix}@example.com`, 'AP Self Owner');
+    const admin = await registerUser(app, `ap-self-a-${suffix}@example.com`, 'AP Self Admin');
+    const workspaceId = await createWorkspace(app, owner.cookie, `ap-self-${suffix}`, 'AP Self WS');
+    await addMember(workspaceId, admin.userId, 'admin');
+
+    const ownerItem = await createWorkItem(app, owner.cookie, workspaceId, 'Owner self request');
+    expect(
+      (await submitApproval(app, owner.cookie, workspaceId, ownerItem.id, { version: 1 })).status,
+    ).toBe(200);
+
+    const ownerSelfRes = await decideApproval(app, owner.cookie, workspaceId, ownerItem.id, {
+      decision: 'approved',
+      version: 2,
+    });
+    expect(ownerSelfRes.status).toBe(403);
+    expect(problemDetailsSchema.parse(ownerSelfRes.body).code).toBe('SELF_APPROVAL_FORBIDDEN');
+
+    const adminItem = await createWorkItem(app, admin.cookie, workspaceId, 'Admin self request');
+    expect(
+      (await submitApproval(app, admin.cookie, workspaceId, adminItem.id, { version: 1 })).status,
+    ).toBe(200);
+
+    const adminSelfRes = await decideApproval(app, admin.cookie, workspaceId, adminItem.id, {
+      decision: 'approved',
+      version: 2,
+    });
+    expect(adminSelfRes.status).toBe(403);
+    expect(problemDetailsSchema.parse(adminSelfRes.body).code).toBe('SELF_APPROVAL_FORBIDDEN');
+
+    const detailRes = await request(app)
+      .get(`/api/workspaces/${workspaceId}/work-items/${ownerItem.id}`)
+      .set('Cookie', owner.cookie);
+    const detail = workItemDetailSuccessEnvelopeSchema.parse(detailRes.body).data;
+    expect(detail.workItem.status).toBe('in_review');
+    expect(detail.workItem.version).toBe(2);
+
+    const decidedAudits = await dbClient.db
+      .selectFrom('audit_entries')
+      .select('id')
+      .where('workspace_id', '=', workspaceId)
+      .where('action', '=', 'approval.decided')
+      .execute();
+    expect(decidedAudits).toHaveLength(0);
+
+    const decidedOutbox = await dbClient.db
+      .selectFrom('outbox_events')
+      .select('id')
+      .where('workspace_id', '=', workspaceId)
+      .where('event_type', '=', 'approval.decided')
+      .execute();
+    expect(decidedOutbox).toHaveLength(0);
+  });
+
+  it('enforces role/approver authorization, workspace isolation, status, and version checks', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `ap-auth-o-${suffix}@example.com`, 'AP Auth Owner');
+    const admin = await registerUser(app, `ap-auth-a-${suffix}@example.com`, 'AP Auth Admin');
+    const member1 = await registerUser(app, `ap-auth-m1-${suffix}@example.com`, 'AP Auth Member 1');
+    const member2 = await registerUser(app, `ap-auth-m2-${suffix}@example.com`, 'AP Auth Member 2');
+    const otherOwner = await registerUser(
+      app,
+      `ap-auth-x-${suffix}@example.com`,
+      'AP Auth Other Owner',
+    );
+    const wsA = await createWorkspace(app, owner.cookie, `ap-auth-a-${suffix}`, 'AP Auth WS A');
+    const wsB = await createWorkspace(
+      app,
+      otherOwner.cookie,
+      `ap-auth-b-${suffix}`,
+      'AP Auth WS B',
+    );
+    await addMember(wsA, admin.userId, 'admin');
+    await addMember(wsA, member1.userId, 'member');
+    await addMember(wsA, member2.userId, 'member');
+
+    // Unsubmitted open item -> 422 INVALID_STATUS_TRANSITION
+    const openItem = await createWorkItem(app, owner.cookie, wsA, 'Open item');
+    const openDecideRes = await decideApproval(app, admin.cookie, wsA, openItem.id, {
+      decision: 'approved',
+      version: 1,
+    });
+    expect(openDecideRes.status).toBe(422);
+    expect(problemDetailsSchema.parse(openDecideRes.body).code).toBe('INVALID_STATUS_TRANSITION');
+
+    // Unassigned pending approval: Member -> 403 INSUFFICIENT_ROLE
+    const unassignedItem = await createWorkItem(app, owner.cookie, wsA, 'Unassigned item');
+    expect(
+      (await submitApproval(app, owner.cookie, wsA, unassignedItem.id, { version: 1 })).status,
+    ).toBe(200);
+    const memberOnUnassignedRes = await decideApproval(
+      app,
+      member1.cookie,
+      wsA,
+      unassignedItem.id,
+      { decision: 'approved', version: 2 },
+    );
+    expect(memberOnUnassignedRes.status).toBe(403);
+    expect(problemDetailsSchema.parse(memberOnUnassignedRes.body).code).toBe('INSUFFICIENT_ROLE');
+
+    // Assigned to member1: member2 -> 403 INSUFFICIENT_ROLE, stale version -> 409 VERSION_CONFLICT, Admin can override
+    const assignedItem = await createWorkItem(app, owner.cookie, wsA, 'Assigned item');
+    expect(
+      (
+        await submitApproval(app, owner.cookie, wsA, assignedItem.id, {
+          approverId: member1.userId,
+          version: 1,
+        })
+      ).status,
+    ).toBe(200);
+
+    const otherMemberRes = await decideApproval(app, member2.cookie, wsA, assignedItem.id, {
+      decision: 'approved',
+      version: 2,
+    });
+    expect(otherMemberRes.status).toBe(403);
+    expect(problemDetailsSchema.parse(otherMemberRes.body).code).toBe('INSUFFICIENT_ROLE');
+
+    const staleVersionRes = await decideApproval(app, admin.cookie, wsA, assignedItem.id, {
+      decision: 'approved',
+      version: 99,
+    });
+    expect(staleVersionRes.status).toBe(409);
+    expect(problemDetailsSchema.parse(staleVersionRes.body).code).toBe('VERSION_CONFLICT');
+
+    const adminOverrideRes = await decideApproval(app, admin.cookie, wsA, assignedItem.id, {
+      decision: 'approved',
+      version: 2,
+    });
+    expect(adminOverrideRes.status).toBe(200);
+
+    // Cross-workspace workItemId -> 404 RESOURCE_NOT_FOUND
+    const itemB = await createWorkItem(app, otherOwner.cookie, wsB, 'WS B item');
+    const crossRes = await decideApproval(app, admin.cookie, wsA, itemB.id, {
+      decision: 'approved',
+      version: 1,
+    });
+    expect(crossRes.status).toBe(404);
+    expect(problemDetailsSchema.parse(crossRes.body).code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('resolves concurrent approval decisions atomically with strictly one 200 and one 409', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const requester = await registerUser(
+      app,
+      `ap-race-r-${suffix}@example.com`,
+      'AP Race Requester',
+    );
+    const admin1 = await registerUser(app, `ap-race-a1-${suffix}@example.com`, 'AP Race Admin 1');
+    const admin2 = await registerUser(app, `ap-race-a2-${suffix}@example.com`, 'AP Race Admin 2');
+    const workspaceId = await createWorkspace(
+      app,
+      requester.cookie,
+      `ap-race-${suffix}`,
+      'AP Race WS',
+    );
+    await addMember(workspaceId, admin1.userId, 'admin');
+    await addMember(workspaceId, admin2.userId, 'admin');
+
+    const workItem = await createWorkItem(
+      app,
+      requester.cookie,
+      workspaceId,
+      'Concurrent approval',
+    );
+    expect(
+      (await submitApproval(app, requester.cookie, workspaceId, workItem.id, { version: 1 }))
+        .status,
+    ).toBe(200);
+
+    const [res1, res2] = await Promise.all([
+      decideApproval(app, admin1.cookie, workspaceId, workItem.id, {
+        decision: 'approved',
+        version: 2,
+      }),
+      decideApproval(app, admin2.cookie, workspaceId, workItem.id, {
+        decision: 'rejected',
+        rationale: 'Competing decision',
+        version: 2,
+      }),
+    ]);
+
+    const statuses = [res1.status, res2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 409]);
+
+    const conflictRes = res1.status === 409 ? res1 : res2;
+    expect(problemDetailsSchema.parse(conflictRes.body).code).toBe('APPROVAL_ALREADY_DECIDED');
+
+    const detailRes = await request(app)
+      .get(`/api/workspaces/${workspaceId}/work-items/${workItem.id}`)
+      .set('Cookie', requester.cookie);
+    const detail = workItemDetailSuccessEnvelopeSchema.parse(detailRes.body).data;
+    expect(detail.workItem.version).toBe(3);
+
+    const decidedAudits = await dbClient.db
+      .selectFrom('audit_entries')
+      .select('id')
+      .where('workspace_id', '=', workspaceId)
+      .where('action', '=', 'approval.decided')
+      .execute();
+    expect(decidedAudits).toHaveLength(1);
+
+    const decidedOutbox = await dbClient.db
+      .selectFrom('outbox_events')
+      .select('id')
+      .where('workspace_id', '=', workspaceId)
+      .where('event_type', '=', 'approval.decided')
+      .execute();
+    expect(decidedOutbox).toHaveLength(1);
+
+    // Subsequent sequential replay also returns 409 APPROVAL_ALREADY_DECIDED
+    const replayRes = await decideApproval(app, admin1.cookie, workspaceId, workItem.id, {
+      decision: 'approved',
+      version: 3,
+    });
+    expect(replayRes.status).toBe(409);
+    expect(problemDetailsSchema.parse(replayRes.body).code).toBe('APPROVAL_ALREADY_DECIDED');
   });
 });

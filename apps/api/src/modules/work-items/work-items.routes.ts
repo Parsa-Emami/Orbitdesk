@@ -1,6 +1,7 @@
 import {
   createSuccessEnvelope,
   createWorkItemRequestSchema,
+  decideApprovalBodySchema,
   listWorkItemsQuerySchema,
   submitApprovalBodySchema,
   updateWorkItemRequestSchema,
@@ -162,6 +163,54 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
 
       res.status(200).json(createSuccessEnvelope(result, req.requestId));
     } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/:workItemId/approval/decide', async (req, res, next) => {
+    try {
+      const { auth, workspace, membership } = requireScopedContext(req);
+      const { workItemId } = workItemIdParamsSchema.parse({
+        workspaceId: workspace.id,
+        workItemId: req.params['workItemId'],
+      });
+      const input = decideApprovalBodySchema.parse(req.body);
+      const result = await deps.approvalsService.decideApproval(
+        workspace.id,
+        { userId: auth.user.id, role: membership.role },
+        workItemId,
+        input,
+      );
+
+      req.log.info(
+        {
+          event: 'approval.decided',
+          workspaceId: workspace.id,
+          actorUserId: auth.user.id,
+          workItemId: result.workItem.id,
+          approvalId: result.approval.id,
+          decision: result.approval.status,
+          version: result.workItem.version,
+        },
+        'work item approval decided',
+      );
+
+      res.status(200).json(createSuccessEnvelope(result, req.requestId));
+    } catch (err) {
+      if (
+        err instanceof AppError &&
+        (err.code === 'SELF_APPROVAL_FORBIDDEN' || err.code === 'INSUFFICIENT_ROLE')
+      ) {
+        req.log.warn(
+          {
+            event: `security.${err.code.toLowerCase()}`,
+            workspaceId: req.workspace?.id,
+            actorUserId: req.auth?.user.id,
+            workItemId: req.params['workItemId'],
+          },
+          err.detail,
+        );
+      }
       next(err);
     }
   });

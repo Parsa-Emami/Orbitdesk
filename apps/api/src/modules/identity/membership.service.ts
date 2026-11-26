@@ -2,6 +2,10 @@ import type { WorkspaceMember, WorkspaceRole } from '@orbitdesk/contracts';
 import { sql, type Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
 import { AppError } from '../../lib/errors.js';
+import {
+  clearMemberWorkItemAssignments,
+  unassignPendingApprover,
+} from '../work-items/approvals.service.js';
 import { appendAuditEntry } from './audit.repo.js';
 
 export interface MembershipActor {
@@ -80,6 +84,19 @@ async function assertNotLastOwner(trx: Kysely<Database>, workspaceId: string): P
 }
 
 export function createMembershipService(deps: MembershipServiceDependencies): MembershipService {
+  const onMemberRoleDowngraded =
+    deps.onMemberRoleDowngraded ??
+    (async (trx, { workspaceId, userId }) => {
+      await unassignPendingApprover(trx, workspaceId, userId);
+    });
+
+  const onMemberRemoved =
+    deps.onMemberRemoved ??
+    (async (trx, { workspaceId, userId }) => {
+      await unassignPendingApprover(trx, workspaceId, userId);
+      await clearMemberWorkItemAssignments(trx, workspaceId, userId);
+    });
+
   return {
     async listMembers(workspaceId: string): Promise<WorkspaceMember[]> {
       const rows = await deps.db
@@ -187,12 +204,8 @@ export function createMembershipService(deps: MembershipServiceDependencies): Me
           .returningAll()
           .executeTakeFirstOrThrow();
 
-        if (
-          deps.onMemberRoleDowngraded !== undefined &&
-          target.role !== 'member' &&
-          newRole === 'member'
-        ) {
-          await deps.onMemberRoleDowngraded(trx, {
+        if (target.role !== 'member' && newRole === 'member') {
+          await onMemberRoleDowngraded(trx, {
             workspaceId,
             userId: targetUserId,
             previousRole: target.role,
@@ -269,19 +282,17 @@ export function createMembershipService(deps: MembershipServiceDependencies): Me
           await assertNotLastOwner(trx, workspaceId);
         }
 
+        await onMemberRemoved(trx, {
+          workspaceId,
+          userId: targetUserId,
+          previousRole: target.role,
+        });
+
         await trx
           .deleteFrom('memberships')
           .where('workspace_id', '=', workspaceId)
           .where('user_id', '=', targetUserId)
           .execute();
-
-        if (deps.onMemberRemoved !== undefined) {
-          await deps.onMemberRemoved(trx, {
-            workspaceId,
-            userId: targetUserId,
-            previousRole: target.role,
-          });
-        }
 
         await appendAuditEntry(trx, {
           workspaceId,

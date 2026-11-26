@@ -1,5 +1,6 @@
 import type {
   Approval,
+  ApprovalDecision,
   WorkItem,
   WorkItemKind,
   WorkItemPriority,
@@ -35,6 +36,12 @@ export interface InsertApprovalInput {
   approverId: string | null;
 }
 
+export interface DecideApprovalInput {
+  decision: ApprovalDecision;
+  decidedByUserId: string;
+  rationale: string | null;
+}
+
 export interface ListWorkItemsFilters {
   kind?: WorkItemKind | undefined;
   status?: WorkItemStatus | undefined;
@@ -61,6 +68,11 @@ export interface WorkItemsRepo {
     workItemId: string,
     executor?: Kysely<Database>,
   ): Promise<WorkItem | undefined>;
+  findByIdForUpdate(
+    workspaceId: string,
+    workItemId: string,
+    executor: Kysely<Database>,
+  ): Promise<WorkItem | undefined>;
   updateWithVersion(
     workspaceId: string,
     workItemId: string,
@@ -79,6 +91,12 @@ export interface WorkItemsRepo {
     input: InsertApprovalInput,
     executor?: Kysely<Database>,
   ): Promise<Approval>;
+  decidePendingApproval(
+    workspaceId: string,
+    approvalId: string,
+    input: DecideApprovalInput,
+    executor?: Kysely<Database>,
+  ): Promise<Approval | undefined>;
   listApproverCandidateIds(
     workspaceId: string,
     excludeUserId: string,
@@ -222,6 +240,22 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
       return row !== undefined ? mapWorkItemRow(row) : undefined;
     },
 
+    async findByIdForUpdate(
+      workspaceId: string,
+      workItemId: string,
+      executor: Kysely<Database>,
+    ): Promise<WorkItem | undefined> {
+      const row = await executor
+        .selectFrom('work_items')
+        .select(WORK_ITEM_PUBLIC_SELECT)
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', workItemId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      return row !== undefined ? mapWorkItemRow(row) : undefined;
+    },
+
     async updateWithVersion(
       workspaceId: string,
       workItemId: string,
@@ -348,6 +382,31 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
         .executeTakeFirstOrThrow();
 
       return mapApprovalRow(row);
+    },
+
+    async decidePendingApproval(
+      workspaceId: string,
+      approvalId: string,
+      input: DecideApprovalInput,
+      executor?: Kysely<Database>,
+    ): Promise<Approval | undefined> {
+      const targetDb = executor ?? db;
+      const row = await targetDb
+        .updateTable('approvals')
+        .set({
+          status: input.decision,
+          decided_by_user_id: input.decidedByUserId,
+          rationale: input.rationale,
+          decided_at: sql<Date>`now()`,
+          updated_at: sql<Date>`now()`,
+        })
+        .where('workspace_id', '=', workspaceId)
+        .where('id', '=', approvalId)
+        .where('status', '=', 'pending')
+        .returningAll()
+        .executeTakeFirst();
+
+      return row !== undefined ? mapApprovalRow(row) : undefined;
     },
 
     async listApproverCandidateIds(
