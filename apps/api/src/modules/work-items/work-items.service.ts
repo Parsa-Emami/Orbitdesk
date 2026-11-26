@@ -17,6 +17,7 @@ import {
   serializeAuditEntryDto,
   type AuditRepo,
 } from '../identity/audit.repo.js';
+import { listWorkItemAttachments } from './attachments.service.js';
 import { assertValidWorkItemPatch } from './work-item-transitions.js';
 import { createWorkItemsRepo, type WorkItemsRepo } from './work-items.repo.js';
 
@@ -153,19 +154,20 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
         });
       }
 
-      const [entries, approvals] = await Promise.all([
+      const [entries, approvals, attachments] = await Promise.all([
         auditRepo.listByWorkspace(workspaceId, {
           entityType: 'work_item',
           entityId: workItemId,
           limit: 50,
         }),
         workItemsRepo.listApprovals(workspaceId, workItemId),
+        listWorkItemAttachments(deps.db, workspaceId, workItemId),
       ]);
 
       return {
         workItem,
         approvals,
-        attachments: [],
+        attachments,
         auditEntries: entries.map(serializeAuditEntryDto),
       };
     },

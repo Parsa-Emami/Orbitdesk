@@ -43,6 +43,18 @@ export const AUDIT_ENTITY_TYPES = [
 export const auditEntityTypeSchema = z.enum(AUDIT_ENTITY_TYPES);
 export type AuditEntityType = z.infer<typeof auditEntityTypeSchema>;
 
+export const auditEntrySchema = z.object({
+  id: z.string().uuid(),
+  workspaceId: z.string().uuid(),
+  actorUserId: z.string().uuid(),
+  entityType: auditEntityTypeSchema,
+  entityId: z.string().uuid(),
+  action: z.string().min(1),
+  metadata: z.record(z.unknown()),
+  createdAt: z.string().datetime(),
+});
+export type AuditEntryDto = z.infer<typeof auditEntrySchema>;
+
 export const responseMetaSchema = z.object({
   requestId: z.string().min(1),
 });

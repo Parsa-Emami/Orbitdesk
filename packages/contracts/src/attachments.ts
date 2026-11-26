@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { apiSuccessEnvelopeSchema } from './common.js';
-import { auditEntrySchema } from './work-items.js';
+import { apiSuccessEnvelopeSchema, auditEntrySchema } from './common.js';
 
 export const MAX_ATTACHMENT_BYTES = 10_485_760;
 

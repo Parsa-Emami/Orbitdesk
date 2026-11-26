@@ -24,9 +24,17 @@ export function createApp(deps: AppDependencies): Express {
   const app = express();
   const logger = deps.logger ?? createLogger({ level: 'silent' });
 
+  const jsonParser = express.json({ limit: '1mb' });
+
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(express.json({ limit: '1mb' }));
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/storage/stub/')) {
+      next();
+      return;
+    }
+    jsonParser(req, res, next);
+  });
   app.use(requestContextMiddleware(logger));
 
   app.get('/api/health/live', (req, res) => {

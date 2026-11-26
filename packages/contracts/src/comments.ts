@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { apiSuccessEnvelopeSchema } from './common.js';
-import { auditEntrySchema } from './work-items.js';
+import { apiSuccessEnvelopeSchema, auditEntrySchema } from './common.js';
 
 export const commentSchema = z.object({
   id: z.string().uuid(),

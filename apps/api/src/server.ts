@@ -24,8 +24,16 @@ import { createNotificationsRepo } from './modules/notifications/notifications.r
 import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
 import { enqueueInvitationCreatedEvent } from './modules/notifications/outbox.repo.js';
 import { createApprovalsService } from './modules/work-items/approvals.service.js';
+import { createAttachmentsService } from './modules/work-items/attachments.service.js';
 import { createCommentsService } from './modules/work-items/comments.service.js';
-import { createWorkItemsRouter } from './modules/work-items/work-items.routes.js';
+import {
+  createUnsupportedS3StorageAdapter,
+  LocalDiskStorageAdapter,
+} from './modules/work-items/storage-adapter.js';
+import {
+  createStubStorageRouter,
+  createWorkItemsRouter,
+} from './modules/work-items/work-items.routes.js';
 import { createWorkItemsService } from './modules/work-items/work-items.service.js';
 
 const env = loadEnv();
@@ -59,6 +67,14 @@ const approvalsService = createApprovalsService({
 });
 const commentsService = createCommentsService({
   db: dbClient.db,
+});
+const storageAdapter =
+  env.STORAGE_DRIVER === 'stub'
+    ? new LocalDiskStorageAdapter(env.LOCAL_STORAGE_DIR)
+    : createUnsupportedS3StorageAdapter();
+const attachmentsService = createAttachmentsService({
+  db: dbClient.db,
+  storageAdapter,
 });
 const requireSession = createSessionAuthMiddleware({
   db: dbClient.db,
@@ -124,7 +140,12 @@ const app = createApp({
           );
           scopedRouter.use(
             '/work-items',
-            createWorkItemsRouter({ workItemsService, approvalsService, commentsService }),
+            createWorkItemsRouter({
+              workItemsService,
+              approvalsService,
+              commentsService,
+              attachmentsService,
+            }),
           );
           scopedRouter.use('/audit-entries', createAuditRouter({ auditRepo }));
           scopedRouter.use('/notifications', createNotificationsRouter({ notificationsRepo }));
@@ -140,6 +161,16 @@ const app = createApp({
         acceptRateLimiter: invitationAcceptRateLimiter,
       }),
     );
+
+    if (env.STORAGE_DRIVER === 'stub') {
+      expressApp.use(
+        '/api/storage/stub',
+        createStubStorageRouter({
+          attachmentsService,
+          requireSession,
+        }),
+      );
+    }
   },
 });
 

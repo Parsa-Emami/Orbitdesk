@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   apiSuccessEnvelopeSchema,
   auditEntityTypeSchema,
+  auditEntrySchema,
   workItemKindSchema,
   workItemPrioritySchema,
   workItemStatusSchema,
@@ -52,18 +53,6 @@ export const workItemSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type WorkItem = z.infer<typeof workItemSchema>;
-
-export const auditEntrySchema = z.object({
-  id: z.string().uuid(),
-  workspaceId: z.string().uuid(),
-  actorUserId: z.string().uuid(),
-  entityType: auditEntityTypeSchema,
-  entityId: z.string().uuid(),
-  action: z.string().min(1),
-  metadata: z.record(z.unknown()),
-  createdAt: z.string().datetime(),
-});
-export type AuditEntryDto = z.infer<typeof auditEntrySchema>;
 
 export const createWorkItemResponseSchema = z.object({
   workItem: workItemSchema,
