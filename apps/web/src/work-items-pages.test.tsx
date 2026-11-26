@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditEntryDto, WorkItem, WorkspaceMember } from '@orbitdesk/contracts';
 
 let mockParams: Record<string, string> = {};
+let mockSearch = '';
 
 vi.mock('next/navigation.js', () => ({
   useParams: () => mockParams,
+  usePathname: () => '/w/acme-ops/work-items',
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 
 import WorkspaceWorkItemsPage from './app/w/[workspaceSlug]/work-items/page.js';
@@ -144,11 +147,13 @@ function renderWithWorkspace(ui: React.ReactElement) {
 describe('WorkItemQueue (/w/[workspaceSlug]/work-items)', () => {
   beforeEach(() => {
     mockParams = { workspaceSlug: 'acme-ops' };
+    mockSearch = '';
   });
 
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders loading status, displays badges and detail links, refetches on filter change, and clears filters on empty state', async () => {
@@ -358,6 +363,157 @@ describe('WorkItemQueue (/w/[workspaceSlug]/work-items)', () => {
     expect(
       await screen.findByRole('link', { name: 'Provision staging database access' }),
     ).toBeTruthy();
+  });
+
+  it('debounces typing into one ?q= request and announces the in-flight search', async () => {
+    let resolveSearch: ((response: Response) => void) | undefined;
+    const pendingSearch = new Promise<Response>((resolve) => {
+      resolveSearch = resolve;
+    });
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('q=staging')) {
+        return pendingSearch;
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: { items: [WORK_ITEM_1, WORK_ITEM_2], nextCursor: null },
+            meta: { requestId: 'req_list' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemsPage />);
+    await screen.findByRole('link', { name: 'Rotate API staging keys' });
+
+    const searchInput = screen.getByLabelText('Search') as HTMLInputElement;
+    for (const value of ['s', 'st', 'stag', 'staging']) {
+      fireEvent.change(searchInput, { target: { value } });
+    }
+
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('Searching work items...');
+    });
+
+    const searchRequests = fetchMock.mock.calls
+      .map(([req]) => String(req))
+      .filter((url) => url.includes('/work-items?') && url.includes('q='));
+    expect(searchRequests).toHaveLength(1);
+    expect(searchRequests[0]).toContain('q=staging');
+
+    if (resolveSearch === undefined) {
+      throw new Error('Expected the search request to be pending');
+    }
+    resolveSearch(
+      createJsonResponse(
+        { data: { items: [WORK_ITEM_1], nextCursor: null }, meta: { requestId: 'req_search' } },
+        { status: 200 },
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'Rotate API staging keys' })).toBeNull();
+    });
+    expect(screen.getByRole('link', { name: 'Provision staging database access' })).toBeTruthy();
+  });
+
+  it('shows the search no-results state and restores the queue from Clear search', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('q=zzz')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_no_match' } },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: { items: [WORK_ITEM_1, WORK_ITEM_2], nextCursor: null },
+            meta: { requestId: 'req_list' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemsPage />);
+    await screen.findByRole('link', { name: 'Provision staging database access' });
+
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'zzz' } });
+
+    expect(await screen.findByText('No work items found matching your search query.')).toBeTruthy();
+    expect(window.location.search).toContain('q=zzz');
+
+    const clearSearchButton = screen.getAllByRole('button', { name: 'Clear search' })[0];
+    if (clearSearchButton === undefined) {
+      throw new Error('Expected Clear search button');
+    }
+    fireEvent.click(clearSearchButton);
+
+    expect(
+      await screen.findByRole('link', { name: 'Provision staging database access' }),
+    ).toBeTruthy();
+    expect((screen.getByLabelText('Search') as HTMLInputElement).value).toBe('');
+    expect(window.location.search).not.toContain('q=');
+  });
+
+  it('seeds the search input and the first request from the ?q= query param', async () => {
+    mockSearch = 'q=staging';
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        createJsonResponse(
+          {
+            data: { items: [WORK_ITEM_1], nextCursor: null },
+            meta: { requestId: 'req_list' },
+          },
+          { status: 200 },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemsPage />);
+
+    expect((screen.getByLabelText('Search') as HTMLInputElement).value).toBe('staging');
+
+    await waitFor(() => {
+      const urls = fetchMock.mock.calls.map(([req]) => String(req));
+      expect(urls.some((url) => url.includes('q=staging'))).toBe(true);
+    });
   });
 });
 

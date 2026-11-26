@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname, useSearchParams } from 'next/navigation.js';
 import {
   WORK_ITEM_KINDS,
   WORK_ITEM_STATUSES,
@@ -32,13 +33,26 @@ const FILTER_SELECT_CLASSES = [
   FOCUS_RING_CLASSES,
 ].join(' ');
 
+const SEARCH_INPUT_CLASSES = [
+  'h-9 w-64 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm',
+  'placeholder:text-slate-400',
+  FOCUS_RING_CLASSES,
+].join(' ');
+
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function WorkItemQueue() {
   const { activeWorkspace } = useWorkspaceContext();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const initialQuery = (searchParams?.get('q') ?? '').trim();
 
   const [items, setItems] = React.useState<WorkItem[]>([]);
   const [members, setMembers] = React.useState<WorkspaceMember[]>([]);
   const [kindFilter, setKindFilter] = React.useState<'' | WorkItemKind>('');
   const [statusFilter, setStatusFilter] = React.useState<'' | WorkItemStatus>('');
+  const [searchInput, setSearchInput] = React.useState(initialQuery);
+  const [appliedQuery, setAppliedQuery] = React.useState(initialQuery);
   const [isLoading, setIsLoading] = React.useState(true);
   const [pageError, setPageError] = React.useState<PageErrorState | null>(null);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
@@ -54,6 +68,9 @@ export function WorkItemQueue() {
       }
       if (statusFilter !== '') {
         query.status = statusFilter;
+      }
+      if (appliedQuery !== '') {
+        query.q = appliedQuery;
       }
 
       const res = await listWorkItems(activeWorkspace.id, query);
@@ -74,11 +91,29 @@ export function WorkItemQueue() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeWorkspace.id, kindFilter, statusFilter]);
+  }, [activeWorkspace.id, kindFilter, statusFilter, appliedQuery]);
 
   React.useEffect(() => {
     void loadQueue();
   }, [loadQueue]);
+
+  React.useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === appliedQuery) {
+      return;
+    }
+    const timer = window.setTimeout(() => setAppliedQuery(trimmed), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, appliedQuery]);
+
+  React.useEffect(() => {
+    const basePath = pathname ?? window.location.pathname;
+    const nextUrl =
+      appliedQuery === '' ? basePath : `${basePath}?q=${encodeURIComponent(appliedQuery)}`;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, [appliedQuery, pathname]);
 
   React.useEffect(() => {
     let active = true;
@@ -110,7 +145,10 @@ export function WorkItemQueue() {
   function handleCreated(workItem: WorkItem) {
     const matchesKind = kindFilter === '' || workItem.kind === kindFilter;
     const matchesStatus = statusFilter === '' || workItem.status === statusFilter;
-    if (matchesKind && matchesStatus) {
+    if (appliedQuery !== '') {
+      // A new Work Item may not match the active search, so re-read the queue from the API.
+      void loadQueue();
+    } else if (matchesKind && matchesStatus) {
       setItems((prev) => [workItem, ...prev.filter((item) => item.id !== workItem.id)]);
     }
     setStatusMessage(`Created Work Item "${workItem.title}".`);
@@ -121,7 +159,13 @@ export function WorkItemQueue() {
     setStatusFilter('');
   }
 
+  function handleClearSearch() {
+    setSearchInput('');
+    setAppliedQuery('');
+  }
+
   const hasActiveFilters = kindFilter !== '' || statusFilter !== '';
+  const hasActiveSearch = searchInput !== '' || appliedQuery !== '';
   const encodedSlug = encodeURIComponent(activeWorkspace.slug);
 
   return (
@@ -160,6 +204,25 @@ export function WorkItemQueue() {
       ) : null}
 
       <div className="flex flex-wrap items-end gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <div>
+          <label
+            htmlFor="work-item-search"
+            className="mb-1 block text-xs font-medium text-slate-700"
+          >
+            Search
+          </label>
+          <input
+            id="work-item-search"
+            type="search"
+            name="q"
+            autoComplete="off"
+            placeholder="Search title or description"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className={SEARCH_INPUT_CLASSES}
+          />
+        </div>
+
         <div>
           <label htmlFor="filter-kind" className="mb-1 block text-xs font-medium text-slate-700">
             Kind
@@ -200,6 +263,12 @@ export function WorkItemQueue() {
           </select>
         </div>
 
+        {hasActiveSearch ? (
+          <Button variant="secondary" size="sm" onClick={handleClearSearch}>
+            Clear search
+          </Button>
+        ) : null}
+
         {hasActiveFilters ? (
           <Button variant="secondary" size="sm" onClick={handleClearFilters}>
             Clear filters
@@ -213,7 +282,9 @@ export function WorkItemQueue() {
           aria-live="polite"
           className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
         >
-          <span className="sr-only">Loading work items...</span>
+          <span className="sr-only">
+            {appliedQuery !== '' ? 'Searching work items...' : 'Loading work items...'}
+          </span>
           {[0, 1, 2].map((idx) => (
             <div
               key={idx}
@@ -238,7 +309,21 @@ export function WorkItemQueue() {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
-          {hasActiveFilters ? (
+          {appliedQuery !== '' ? (
+            <>
+              <p className="text-sm font-medium text-slate-900">
+                No work items found matching your search query.
+              </p>
+              <div className="mt-4 flex justify-center gap-3">
+                <Button variant="secondary" size="sm" onClick={handleClearSearch}>
+                  Clear search
+                </Button>
+                <Button size="sm" onClick={() => setIsCreateOpen(true)}>
+                  New Work Item
+                </Button>
+              </div>
+            </>
+          ) : hasActiveFilters ? (
             <>
               <p className="text-sm font-medium text-slate-900">
                 No work items match this filter — Create a Request or Task

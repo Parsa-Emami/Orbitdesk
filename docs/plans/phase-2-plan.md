@@ -430,14 +430,16 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Update `apps/web/src/features/work-items/work-item-queue.tsx` and `apps/web/src/lib/api-client.ts` to add an accessible workspace search input (`type="search"`, debounced ~300ms, synced to `?q=` query param), announcing *"Searching work items..."* in an `aria-live="polite"` region while loading and distinguishing *"No work items found matching your search query."* (with a `"Clear search"` button) from the workspace empty state.
 
 **Acceptance criteria:**
-- [ ] Typing a search query calls `GET /api/workspaces/:workspaceId/work-items?q=...` and updates the queue cleanly.
-- [ ] Clearing search restores the full queue; keyboard focus and `aria-live` announcements meet WCAG 2.2 AA (`better-accessibility`).
-- [ ] Component unit tests cover search debounce, loading announcement, and no-results state.
+- [x] Typing a search query calls `GET /api/workspaces/:workspaceId/work-items?q=...` and updates the queue cleanly.
+- [x] Clearing search restores the full queue; keyboard focus and `aria-live` announcements meet WCAG 2.2 AA (`better-accessibility`).
+- [x] Component unit tests cover search debounce, loading announcement, and no-results state.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Search with keyboard only on `/w/acme-ops/work-items`.
+- [x] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Search with keyboard only on `/w/acme-ops/work-items`.
+
+**Implementation note:** `listWorkItems` already serialized `q`, so `api-client.ts` needed no change. `WorkItemQueue` seeds `searchInput`/`appliedQuery` from `useSearchParams().get('q')` and debounces committed queries by `300ms`, so the queue refetches once per settled query instead of per keystroke. The `?q=` param is written with `window.history.replaceState` (shallow) rather than `router.replace`, which would re-fetch the route payload per keystroke; the param is dropped when the search is cleared. The single existing `role="status" aria-live="polite"` region switches to *"Searching work items..."* while a search is applied or pending, so no second live region competes with the creation banner. Empty results show *"No work items found matching your search query."* with `Clear search` ahead of the filter and workspace empty states, and creating a Work Item while a search is active re-reads the queue because the new item may not match `q`. Verified with a keyboard-only pass against real servers (API on `:4000`, `next dev` on `:3000`, seeded workspace): Tab reached `input[type="search"]`, typing produced `?q=budget` with one matching item, `zzz` produced the no-results copy, Enter on `Clear search` restored the queue and removed `?q=`, and a `?q=budget` deep link pre-filled the input.
 
 **Dependencies:** Task 10
 
