@@ -2,9 +2,12 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_ATTACHMENT_BYTES } from '@orbitdesk/contracts';
 import type {
   Approval,
+  AttachmentMetadata,
   AuditEntryDto,
+  Comment,
   WorkItem,
   WorkspaceMember,
   WorkspaceRole,
@@ -44,6 +47,11 @@ const WORK_ITEM_2_ID = '44444444-4444-4444-8444-444444444444';
 const AUDIT_1_ID = '55555555-5555-4555-8555-555555555555';
 const AUDIT_2_ID = '66666666-6666-4666-8666-666666666666';
 const APPROVAL_1_ID = '77777777-7777-4777-8777-777777777777';
+const COMMENT_1_ID = '88888888-8888-4888-8888-888888888888';
+const COMMENT_2_ID = '8a8a8a8a-8a8a-4a8a-8a8a-8a8a8a8a8a8a';
+const COMMENT_3_ID = '8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b';
+const ATTACHMENT_1_ID = '99999999-9999-4999-8999-999999999999';
+const ATTACHMENT_2_ID = '9a9a9a9a-9a9a-4a9a-9a9a-9a9a9a9a9a9a';
 
 const MEMBERS: WorkspaceMember[] = [
   {
@@ -139,6 +147,29 @@ const PENDING_APPROVAL: Approval = {
   decidedAt: null,
   createdAt: '2026-11-24T12:00:00.000Z',
   updatedAt: '2026-11-24T12:00:00.000Z',
+};
+
+const COMMENT_1: Comment = {
+  id: COMMENT_1_ID,
+  workspaceId: WORKSPACE_ID,
+  workItemId: WORK_ITEM_1_ID,
+  authorId: OWNER_ID,
+  body: 'Staging access is provisioned for the diagnostics window.',
+  createdAt: '2026-11-24T14:00:00.000Z',
+  updatedAt: '2026-11-24T14:00:00.000Z',
+};
+
+const ATTACHMENT_1: AttachmentMetadata = {
+  id: ATTACHMENT_1_ID,
+  workspaceId: WORKSPACE_ID,
+  workItemId: WORK_ITEM_1_ID,
+  uploadedByUserId: MEMBER_ID,
+  fileName: 'staging-notes.txt',
+  mimeType: 'text/plain',
+  byteSize: 2048,
+  storageKey: `${WORKSPACE_ID}_${WORK_ITEM_1_ID}_${ATTACHMENT_1_ID}`,
+  checksumSha256: null,
+  createdAt: '2026-11-24T15:00:00.000Z',
 };
 
 function renderWithWorkspace(
@@ -550,6 +581,51 @@ describe('WorkItemQueue (/w/[workspaceSlug]/work-items)', () => {
   });
 });
 
+interface DetailStubOptions {
+  comments?: { items: Comment[]; nextCursor: string | null } | undefined;
+  attachments?: AttachmentMetadata[] | undefined;
+  handle?: ((url: string, init?: RequestInit) => Response | undefined) | undefined;
+}
+
+function stubDetailFetch({
+  comments = { items: [], nextCursor: null },
+  attachments = [],
+  handle,
+}: DetailStubOptions = {}) {
+  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const handled = handle?.(url, init);
+    if (handled !== undefined) {
+      return Promise.resolve(handled);
+    }
+    if (url.endsWith('/members')) {
+      return Promise.resolve(
+        createJsonResponse(
+          { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+          { status: 200 },
+        ),
+      );
+    }
+    if (url.includes('/comments')) {
+      return Promise.resolve(
+        createJsonResponse(
+          { data: comments, meta: { requestId: 'req_comments' } },
+          { status: 200 },
+        ),
+      );
+    }
+    return Promise.resolve(
+      createJsonResponse(
+        {
+          data: { workItem: WORK_ITEM_1, approvals: [], attachments, auditEntries: [AUDIT_1] },
+          meta: { requestId: 'req_detail' },
+        },
+        { status: 200 },
+      ),
+    );
+  });
+}
+
 describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
   beforeEach(() => {
     mockParams = { workspaceSlug: 'acme-ops', workItemId: WORK_ITEM_1_ID };
@@ -574,6 +650,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
         return Promise.resolve(
           createJsonResponse(
             { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
             { status: 200 },
           ),
         );
@@ -646,6 +730,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
           ),
         );
       }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
+            { status: 200 },
+          ),
+        );
+      }
       if (url.endsWith(`/work-items/${WORK_ITEM_1_ID}`) && init?.method === 'PATCH') {
         return Promise.resolve(
           createJsonResponse(
@@ -709,6 +801,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
         return Promise.resolve(
           createJsonResponse(
             { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
             { status: 200 },
           ),
         );
@@ -777,6 +877,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
           ),
         );
       }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
+            { status: 200 },
+          ),
+        );
+      }
       return Promise.resolve(
         createJsonResponse(
           {
@@ -825,6 +933,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
         return Promise.resolve(
           createJsonResponse(
             { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
             { status: 200 },
           ),
         );
@@ -915,6 +1031,14 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
           ),
         );
       }
+      if (url.includes('/comments')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [], nextCursor: null }, meta: { requestId: 'req_comments' } },
+            { status: 200 },
+          ),
+        );
+      }
       if (url.endsWith('/approval/decide') && init?.method === 'POST') {
         return Promise.resolve(
           createJsonResponse(
@@ -966,5 +1090,232 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
       expect(screen.getByText('v3')).toBeTruthy();
     });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('renders the comment thread and posts a new comment with an audit entry', async () => {
+    const createdComment: Comment = {
+      ...COMMENT_1,
+      id: COMMENT_2_ID,
+      body: 'Please attach the staging logs.',
+    };
+    const commentAudit: AuditEntryDto = {
+      ...AUDIT_1,
+      id: AUDIT_2_ID,
+      entityType: 'comment',
+      entityId: COMMENT_2_ID,
+      action: 'comment.created',
+      metadata: { workItemId: WORK_ITEM_1_ID },
+    };
+    const postedBodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        comments: { items: [COMMENT_1], nextCursor: null },
+        handle: (url, init) => {
+          if (init?.method !== 'POST' || !url.includes('/comments')) {
+            return undefined;
+          }
+          postedBodies.push(JSON.parse(String(init.body)));
+          return createJsonResponse(
+            {
+              data: { comment: createdComment, auditEntry: commentAudit },
+              meta: { requestId: 'req_comment' },
+            },
+            { status: 201 },
+          );
+        },
+      }),
+    );
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    expect(await screen.findByText(COMMENT_1.body)).toBeTruthy();
+    expect(screen.getAllByText('Olivia Owner').length).toBeGreaterThan(0);
+
+    const commentBox = screen.getByLabelText('Add a comment') as HTMLTextAreaElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Post Comment' }));
+    await waitFor(() => {
+      expect(commentBox.getAttribute('aria-invalid')).toBe('true');
+      expect(commentBox.getAttribute('aria-describedby')).toBe('comment-body-error');
+      expect(document.activeElement).toBe(commentBox);
+    });
+    expect(postedBodies).toHaveLength(0);
+
+    fireEvent.change(commentBox, { target: { value: '  Please attach the staging logs.  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post Comment' }));
+
+    await waitFor(() => {
+      expect(postedBodies).toEqual([{ body: 'Please attach the staging logs.' }]);
+    });
+    expect(await screen.findByText('Please attach the staging logs.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Comment posted.');
+    expect(screen.getByText('comment.created')).toBeTruthy();
+  });
+
+  it('loads the next page of comments through the cursor without duplicating entries', async () => {
+    const secondPageComment: Comment = {
+      ...COMMENT_1,
+      id: COMMENT_3_ID,
+      body: 'Follow-up: rotated the keys.',
+      createdAt: '2026-11-24T16:00:00.000Z',
+    };
+    const commentUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        handle: (url) => {
+          if (!url.includes('/comments')) {
+            return undefined;
+          }
+          commentUrls.push(url);
+          const page = url.includes('cursor=cursor-page-2')
+            ? { items: [secondPageComment], nextCursor: null }
+            : { items: [COMMENT_1], nextCursor: 'cursor-page-2' };
+          return createJsonResponse(
+            { data: page, meta: { requestId: 'req_comments' } },
+            { status: 200 },
+          );
+        },
+      }),
+    );
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    expect(await screen.findByText(COMMENT_1.body)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Follow-up: rotated the keys.')).toBeTruthy();
+    expect(screen.getByText(COMMENT_1.body)).toBeTruthy();
+    expect(commentUrls.some((url) => url.includes('cursor=cursor-page-2'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('lists attachments with a download link to the authenticated endpoint', async () => {
+    vi.stubGlobal('fetch', stubDetailFetch({ attachments: [ATTACHMENT_1] }));
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    const downloadLink = await screen.findByRole('link', { name: 'Download staging-notes.txt' });
+    expect(downloadLink.getAttribute('href')).toBe(
+      `/api/workspaces/${WORKSPACE_ID}/work-items/${WORK_ITEM_1_ID}/attachments/${ATTACHMENT_1_ID}/download`,
+    );
+    expect(downloadLink.getAttribute('download')).toBe('staging-notes.txt');
+    expect(screen.getByText(/2 KB/)).toBeTruthy();
+  });
+
+  it('uploads a valid text file through metadata registration and the stub PUT', async () => {
+    const createdAttachment: AttachmentMetadata = {
+      ...ATTACHMENT_1,
+      id: ATTACHMENT_2_ID,
+      fileName: 'deploy-notes.txt',
+      byteSize: 11,
+      storageKey: `${WORKSPACE_ID}_${WORK_ITEM_1_ID}_${ATTACHMENT_2_ID}`,
+    };
+    const attachmentAudit: AuditEntryDto = {
+      ...AUDIT_1,
+      id: AUDIT_2_ID,
+      entityType: 'attachment',
+      entityId: ATTACHMENT_2_ID,
+      action: 'attachment.created',
+      metadata: { workItemId: WORK_ITEM_1_ID },
+    };
+    const postedBodies: unknown[] = [];
+    const putUrls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        handle: (url, init) => {
+          if (url.endsWith('/attachments') && init?.method === 'POST') {
+            postedBodies.push(JSON.parse(String(init.body)));
+            return createJsonResponse(
+              {
+                data: {
+                  attachment: createdAttachment,
+                  uploadUrl: `/api/storage/stub/${createdAttachment.storageKey}`,
+                  storageKey: createdAttachment.storageKey,
+                  auditEntry: attachmentAudit,
+                },
+                meta: { requestId: 'req_attach' },
+              },
+              { status: 201 },
+            );
+          }
+          if (init?.method === 'PUT') {
+            putUrls.push(url);
+            return createJsonResponse(
+              {
+                data: {
+                  storageKey: createdAttachment.storageKey,
+                  byteSize: createdAttachment.byteSize,
+                },
+                meta: { requestId: 'req_put' },
+              },
+              { status: 200 },
+            );
+          }
+          return undefined;
+        },
+      }),
+    );
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    expect(await screen.findByText('No attachments yet.')).toBeTruthy();
+
+    const file = new File(['hello world'], 'deploy-notes.txt', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('Upload attachment'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => {
+      expect(putUrls).toHaveLength(1);
+    });
+    expect(postedBodies).toEqual([
+      { fileName: 'deploy-notes.txt', mimeType: 'text/plain', byteSize: 11 },
+    ]);
+    expect(putUrls[0]).toBe(`/api/storage/stub/${createdAttachment.storageKey}`);
+    expect(await screen.findByText('deploy-notes.txt')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Uploaded "deploy-notes.txt".');
+  });
+
+  it('rejects oversized and disallowed files before any request', async () => {
+    const postedBodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        handle: (url, init) => {
+          if (!url.endsWith('/attachments') || init?.method !== 'POST') {
+            return undefined;
+          }
+          postedBodies.push(JSON.parse(String(init.body)));
+          return createJsonResponse(
+            { data: {}, meta: { requestId: 'req_unexpected' } },
+            { status: 500 },
+          );
+        },
+      }),
+    );
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />);
+
+    expect(await screen.findByText('No attachments yet.')).toBeTruthy();
+
+    const fileInput = screen.getByLabelText('Upload attachment');
+    const oversizedFile = new File(['x'], 'huge.pdf', { type: 'application/pdf' });
+    Object.defineProperty(oversizedFile, 'size', { value: MAX_ATTACHMENT_BYTES + 1 });
+
+    fireEvent.change(fileInput, { target: { files: [oversizedFile] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('File Too Large');
+
+    const zipFile = new File(['x'], 'bundle.zip', { type: 'application/zip' });
+    fireEvent.change(fileInput, { target: { files: [zipFile] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Unsupported File Type');
+    });
+
+    expect(postedBodies).toHaveLength(0);
   });
 });

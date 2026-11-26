@@ -4,7 +4,7 @@ import type {
   ListAuditEntriesQuery,
   ListAuditEntriesResponse,
 } from '@orbitdesk/contracts';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import type { AuditEntryRow, Database } from '../../db/types.js';
 import { AppError } from '../../lib/errors.js';
@@ -26,6 +26,11 @@ export interface AuditEntryCursor {
 export interface ListAuditEntriesOptions {
   entityType?: AuditEntityType | undefined;
   entityId?: string | undefined;
+  /**
+   * Lists the Work Item's own entries together with the Comment, Attachment, and
+   * Approval entries whose `metadata.workItemId` references it.
+   */
+  workItemId?: string | undefined;
   cursor?: AuditEntryCursor | undefined;
   limit?: number | undefined;
 }
@@ -106,6 +111,19 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
 
       if (options.entityId !== undefined) {
         query = query.where('entity_id', '=', options.entityId);
+      }
+
+      if (options.workItemId !== undefined) {
+        const workItemId = options.workItemId;
+        query = query.where(
+          sql<boolean>`(
+            (entity_type = 'work_item' and entity_id = ${workItemId}::uuid)
+            or (
+              entity_type in ('comment', 'attachment', 'approval')
+              and metadata ->> 'workItemId' = ${workItemId}
+            )
+          )`,
+        );
       }
 
       if (options.cursor !== undefined) {

@@ -128,5 +128,27 @@ describe('audit.repo (append-only, workspace-scoped)', () => {
     const workspaceBEntries = await repo.listByWorkspace(workspaceBId);
     expect(workspaceBEntries).toHaveLength(1);
     expect(workspaceBEntries[0]?.entityId).toBe(otherWorkspaceEntityId);
+
+    const relatedComment = await repo.insert({
+      workspaceId: workspaceAId,
+      actorUserId: userId,
+      entityType: 'comment',
+      entityId: randomUUID(),
+      action: 'comment.created',
+      metadata: { workItemId: workItemEntityId },
+    });
+    await repo.insert({
+      workspaceId: workspaceAId,
+      actorUserId: userId,
+      entityType: 'comment',
+      entityId: randomUUID(),
+      action: 'comment.created',
+      metadata: { workItemId: randomUUID() },
+    });
+
+    const workItemTimeline = await repo.listByWorkspace(workspaceAId, {
+      workItemId: workItemEntityId,
+    });
+    expect(workItemTimeline.map((entry) => entry.id)).toEqual([relatedComment.id, second.id]);
   });
 });

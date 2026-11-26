@@ -146,7 +146,7 @@
 
 #### `GET /api/workspaces/:workspaceId/work-items/:workItemId`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)
-- **Response (`200`):** Full `Work Item` details, active/historical `approvals`, `attachment_metadata`, and recent `audit_entries` (comments are served via `GET .../comments`).
+- **Response (`200`):** Full `Work Item` details, active/historical `approvals`, `attachment_metadata`, and recent `audit_entries` for the `Work Item` itself plus its `Comment`, `Attachment Metadata`, and `Approval` entries, matched on `metadata.workItemId` (comments themselves are served via `GET .../comments`).
 
 #### `PATCH /api/workspaces/:workspaceId/work-items/:workItemId`
 - **Authentication:** Workspace Member (`Owner` | `Admin` | `Member`)

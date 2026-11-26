@@ -488,14 +488,16 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Add `comments-panel.tsx` (fetching `GET .../comments`, rendering chronological thread with `"Load more"` cursor pagination, and posting via `POST .../comments`) and `attachments-panel.tsx` (listing `attachment_metadata` with download links to `GET .../attachments/:id/download` and uploading a file via `POST .../attachments` → `PUT uploadUrl` with client-side `10 MB` + MIME feedback) to `work-item-detail.tsx`.
 
 **Acceptance criteria:**
-- [ ] Posting a comment appends it cleanly and announces creation via `aria-live="polite"`; validation errors focus the textarea.
-- [ ] Uploading a valid file completes metadata registration + `PUT` stub upload and renders a working download link; oversized (`> 10 MB`) or invalid MIME files display an accessible `role="alert"`.
-- [ ] Component tests cover comment posting, pagination trigger, and attachment upload/validation states.
+- [x] Posting a comment appends it cleanly and announces creation via `aria-live="polite"`; validation errors focus the textarea.
+- [x] Uploading a valid file completes metadata registration + `PUT` stub upload and renders a working download link; oversized (`> 10 MB`) or invalid MIME files display an accessible `role="alert"`.
+- [x] Component tests cover comment posting, pagination trigger, and attachment upload/validation states.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Upload a sample `.txt`/`.pdf` and download it from `/w/[workspaceSlug]/work-items/[id]`.
+- [x] Tests pass: `npm test -- apps/web/src/work-items-pages.test.tsx`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Upload a sample `.txt`/`.pdf` and download it from `/w/[workspaceSlug]/work-items/[id]`.
+
+**Implementation note:** `comments-panel.tsx` loads `limit=50` on mount, appends each `Load more` page through `nextCursor` (deduped by comment id, `aria-busy` while a page is in flight) and posts through a new `createComment` helper; a blank submission sets `aria-invalid`/`aria-describedby` and focuses the textarea instead of sending. `attachments-panel.tsx` lists the detail response's attachments with `download` links to the session-authenticated `/attachments/:id/download` route and uploads in two steps — `createAttachment` for metadata, then `uploadAttachmentObject` (`PUT` with the raw `File` and `Content-Type: file.type`) — behind a client gate that rejects files over `MAX_ATTACHMENT_BYTES` (10 MB) or outside `ALLOWED_ATTACHMENT_MIME_TYPES` with `role="alert"` before any request is sent; a failed `PUT` reports that the metadata was registered but the bytes were not stored. Neither panel introduces a live region: the detail page's existing `role="status" aria-live="polite"` banner announces *"Comment posted."* / *"Uploaded \"<file>\"."* and the returned audit entry is merged into Audit History. `GET .../work-items/:id` now also returns the `Comment`, `Attachment Metadata`, and `Approval` entries whose `metadata.workItemId` references the item (`listByWorkspace({ workItemId })`), so the `comment.created`/`attachment.created`/`approval.*` entries merged after a mutation survive a full reload instead of disappearing. Verified with a keyboard-only pass on real servers (API on `:4000`, `next dev` on `:3000`, seeded `search-check-ops` workspace): the comment was posted with Enter on `Post Comment`, the banner announced *"Comment posted."*, the textarea cleared and `comment.created` appeared; a `.txt` selected through the file input uploaded via register + `PUT` and the download link returned `200 text/plain` with byte-identical contents and `attachment; filename="deploy-notes.txt"`; a reload showed both the comment and the attachment. The OS file picker dialog was not exercised — the `File` was injected into the input with `DataTransfer` in the page.
 
 **Dependencies:** Task 8, Task 9
 

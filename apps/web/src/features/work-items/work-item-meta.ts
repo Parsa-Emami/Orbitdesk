@@ -4,6 +4,7 @@ import type {
   WorkItemKind,
   WorkItemPriority,
   WorkItemStatus,
+  WorkspaceMember,
 } from '@orbitdesk/contracts';
 import type { BadgeVariant, ButtonVariant } from '@orbitdesk/ui';
 
@@ -83,6 +84,14 @@ function formatDiffValue(value: unknown): string {
     return String(value);
   }
   return JSON.stringify(value);
+}
+
+export function createMemberNameIndex(members: readonly WorkspaceMember[]): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const member of members) {
+    index.set(member.userId, member.displayName);
+  }
+  return index;
 }
 
 export function formatAuditSummary(entry: AuditEntryDto): string {

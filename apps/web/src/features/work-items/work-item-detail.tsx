@@ -4,7 +4,10 @@ import * as React from 'react';
 import type {
   Approval,
   ApprovalActionResponse,
+  AttachmentMetadata,
   AuditEntryDto,
+  CreateAttachmentResponse,
+  CreateCommentResponse,
   WorkItem,
   WorkItemStatus,
   WorkspaceMember,
@@ -18,6 +21,8 @@ import {
 } from '../../lib/api-client.js';
 import { useWorkspaceContext } from '../workspace/workspace-context.js';
 import { ApprovalPanel } from './approval-panel.js';
+import { AttachmentsPanel } from './attachments-panel.js';
+import { CommentsPanel } from './comments-panel.js';
 import {
   ALLOWED_STATUS_TRANSITIONS,
   APPROVAL_STATUS_META,
@@ -46,6 +51,7 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
 
   const [workItem, setWorkItem] = React.useState<WorkItem | null>(null);
   const [approvals, setApprovals] = React.useState<Approval[]>([]);
+  const [attachments, setAttachments] = React.useState<AttachmentMetadata[]>([]);
   const [auditEntries, setAuditEntries] = React.useState<AuditEntryDto[]>([]);
   const [members, setMembers] = React.useState<WorkspaceMember[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -65,6 +71,7 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
       ]);
       setWorkItem(detailRes.data.workItem);
       setApprovals(detailRes.data.approvals);
+      setAttachments(detailRes.data.attachments);
       setAuditEntries(detailRes.data.auditEntries);
       if (membersRes !== null) {
         setMembers(membersRes.data.members);
@@ -160,6 +167,26 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
         ? `Submitted for approval (v${result.workItem.version}).`
         : `Approval recorded: ${APPROVAL_STATUS_META[result.approval.status].label}. Work Item status is now ${WORK_ITEM_STATUS_META[result.workItem.status].label} (v${result.workItem.version}).`,
     );
+  }
+
+  function handleCommentCreated(result: CreateCommentResponse) {
+    setAuditEntries((prev) => [
+      result.auditEntry,
+      ...prev.filter((entry) => entry.id !== result.auditEntry.id),
+    ]);
+    setStatusMessage('Comment posted.');
+  }
+
+  function handleAttachmentUploaded(result: CreateAttachmentResponse) {
+    setAttachments((prev) => [
+      result.attachment,
+      ...prev.filter((attachment) => attachment.id !== result.attachment.id),
+    ]);
+    setAuditEntries((prev) => [
+      result.auditEntry,
+      ...prev.filter((entry) => entry.id !== result.auditEntry.id),
+    ]);
+    setStatusMessage(`Uploaded "${result.attachment.fileName}".`);
   }
 
   const queueHref = `/w/${encodeURIComponent(activeWorkspace.slug)}/work-items`;
@@ -358,6 +385,21 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
         currentUserRole={activeWorkspace.role}
         onUpdated={handleApprovalUpdated}
         onReloadRequested={() => void loadDetail()}
+      />
+
+      <CommentsPanel
+        workspaceId={activeWorkspace.id}
+        workItemId={workItem.id}
+        members={members}
+        onCreated={handleCommentCreated}
+      />
+
+      <AttachmentsPanel
+        workspaceId={activeWorkspace.id}
+        workItemId={workItem.id}
+        attachments={attachments}
+        members={members}
+        onUploaded={handleAttachmentUploaded}
       />
 
       <section

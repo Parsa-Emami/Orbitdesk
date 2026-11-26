@@ -3,10 +3,13 @@ import {
   apiSuccessEnvelopeSchema,
   approvalActionSuccessEnvelopeSchema,
   authResponseSchema,
+  createAttachmentSuccessEnvelopeSchema,
+  createCommentSuccessEnvelopeSchema,
   createInvitationSuccessEnvelopeSchema,
   createWorkItemSuccessEnvelopeSchema,
   createWorkspaceSuccessEnvelopeSchema,
   listAuditEntriesSuccessEnvelopeSchema,
+  listCommentsSuccessEnvelopeSchema,
   listWorkItemsSuccessEnvelopeSchema,
   listWorkspaceInvitationsSuccessEnvelopeSchema,
   listWorkspaceMembersSuccessEnvelopeSchema,
@@ -20,6 +23,10 @@ import {
   type ApprovalActionResponse,
   type AuthResponse,
   type AuthWorkspaceSummary,
+  type CreateAttachmentBody,
+  type CreateAttachmentResponse,
+  type CreateCommentBody,
+  type CreateCommentResponse,
   type CreateInvitationRequest,
   type CreateInvitationResponse,
   type CreateWorkItemRequest,
@@ -29,6 +36,8 @@ import {
   type DecideApprovalBody,
   type ListAuditEntriesQuery,
   type ListAuditEntriesResponse,
+  type ListCommentsQuery,
+  type ListCommentsResponse,
   type ListWorkItemsQuery,
   type ListWorkItemsResponse,
   type ListWorkspaceInvitationsResponse,
@@ -447,6 +456,75 @@ export function decideApproval(
       fetchImpl,
     },
   );
+}
+
+export function listComments(
+  workspaceId: string,
+  workItemId: string,
+  query: ListCommentsQuery = {},
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListCommentsResponse>> {
+  const qs = buildQueryString({ cursor: query.cursor, limit: query.limit });
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}/comments${qs}`,
+    {
+      method: 'GET',
+      parseEnvelope: (raw) => listCommentsSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function createComment(
+  workspaceId: string,
+  workItemId: string,
+  input: CreateCommentBody,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<CreateCommentResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}/comments`,
+    {
+      method: 'POST',
+      body: input,
+      parseEnvelope: (raw) => createCommentSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function createAttachment(
+  workspaceId: string,
+  workItemId: string,
+  input: CreateAttachmentBody,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<CreateAttachmentResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/work-items/${encodeURIComponent(workItemId)}/attachments`,
+    {
+      method: 'POST',
+      body: input,
+      parseEnvelope: (raw) => createAttachmentSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export async function uploadAttachmentObject(
+  uploadUrl: string,
+  file: File,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
+  const fetchFn = fetchImpl ?? globalThis.fetch;
+  const response = await fetchFn(uploadUrl, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': file.type },
+    body: file,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
 }
 
 export function listAuditEntries(

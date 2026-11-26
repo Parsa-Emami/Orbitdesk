@@ -155,11 +155,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
       }
 
       const [entries, approvals, attachments] = await Promise.all([
-        auditRepo.listByWorkspace(workspaceId, {
-          entityType: 'work_item',
-          entityId: workItemId,
-          limit: 50,
-        }),
+        auditRepo.listByWorkspace(workspaceId, { workItemId, limit: 50 }),
         workItemsRepo.listApprovals(workspaceId, workItemId),
         listWorkItemAttachments(deps.db, workspaceId, workItemId),
       ]);
