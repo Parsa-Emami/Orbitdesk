@@ -202,6 +202,65 @@ describe('Express server shell', () => {
       expect.arrayContaining(['ProblemDetails', 'WorkItem', 'Approval']),
     );
   });
+
+  it('serves the Scalar API reference at /api/docs when API docs are enabled', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      enableApiDocs: true,
+    });
+
+    const res = await request(app).get('/api/docs');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/html');
+    expect(res.text).toContain('/api/openapi.json');
+    expect(res.text).toContain('cdn.jsdelivr.net');
+
+    const csp = res.headers['content-security-policy'] ?? '';
+    expect(csp).toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).toMatch(/script-src[^;]*https:\/\/cdn\.jsdelivr\.net/);
+    expect(csp).toMatch(/style-src[^;]*'unsafe-inline'/);
+    expect(csp).toMatch(/font-src[^;]*https:\/\/fonts\.scalar\.com/);
+    expect(csp).toContain("default-src 'self'");
+  });
+
+  it('returns 404 Problem Details for /api/docs when API docs are disabled', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/docs');
+
+    expect(res.status).toBe(404);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    const problem = problemDetailsSchema.parse(res.body);
+    expect(problem.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('keeps the strict default CSP on other routes while API docs are enabled', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      enableApiDocs: true,
+    });
+
+    const res = await request(app).get('/api/health/live');
+
+    expect(res.status).toBe(200);
+    const csp = res.headers['content-security-policy'] ?? '';
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toMatch(/script-src 'self'(;|$)/);
+    expect(csp).not.toContain('cdn.jsdelivr.net');
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
 });
 
 describe('parseEnv', () => {

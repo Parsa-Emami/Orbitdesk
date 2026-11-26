@@ -105,6 +105,7 @@ const invitationAcceptRateLimiter = createRateLimitMiddleware({
 const app = createApp({
   logger,
   allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
+  enableApiDocs: env.ENABLE_API_DOCS,
   health: {
     checkPostgres: dbClient.checkHealth,
     checkRedis: redisClient.checkHealth,

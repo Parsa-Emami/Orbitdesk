@@ -1,4 +1,5 @@
 import { createOpenApiDocument, createSuccessEnvelope } from '@orbitdesk/contracts';
+import { apiReference } from '@scalar/express-api-reference';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
@@ -17,6 +18,7 @@ export interface AppDependencies {
   health: HealthDependencies;
   logger?: Logger;
   allowedOrigins?: readonly string[];
+  enableApiDocs?: boolean;
   registerRoutes?: (app: Express) => void;
 }
 
@@ -79,6 +81,29 @@ export function createApp(deps: AppDependencies): Express {
   app.get('/api/openapi.json', (_req, res) => {
     res.status(200).json(createOpenApiDocument());
   });
+
+  if (deps.enableApiDocs === true) {
+    // Scalar renders an inline module script that imports its bundle from the CDN, injects styles
+    // at runtime, and loads its web fonts from fonts.scalar.com, so this single route needs a
+    // relaxed CSP. Mounting it here overwrites the header set by `helmet()` for `/api/docs` only;
+    // every other route keeps the defaults.
+    app.get(
+      '/api/docs',
+      helmet.contentSecurityPolicy({
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          fontSrc: ["'self'", 'data:', 'https://fonts.scalar.com'],
+          frameAncestors: ["'none'"],
+        },
+      }),
+      apiReference({ url: '/api/openapi.json' }),
+    );
+  }
 
   if (deps.allowedOrigins !== undefined) {
     app.use('/api', createCsrfOriginMiddleware({ allowedOrigins: deps.allowedOrigins }));

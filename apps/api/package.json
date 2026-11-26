@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@orbitdesk/contracts": "*",
+    "@scalar/express-api-reference": "^0.10.42",
     "bullmq": "^6.7.10",
     "express": "^4.21.2",
     "helmet": "^8.0.0",

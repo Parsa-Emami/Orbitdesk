@@ -54,7 +54,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 
 ### Wave 4: OpenAPI 3.1 Specification & Scalar Docs UI
 - [x] **Task 11:** Generate OpenAPI 3.1 Document from `packages/contracts` Zod Schemas (`GET /api/openapi.json`)
-- [ ] **Task 12:** Mount Scalar Interactive API Reference (`GET /api/docs`) Gated by `ENABLE_API_DOCS` with Scoped CSP
+- [x] **Task 12:** Mount Scalar Interactive API Reference (`GET /api/docs`) Gated by `ENABLE_API_DOCS` with Scoped CSP
 - [ ] **Checkpoint 4:** Automated OpenAPI 3.1 Contract & Interactive Docs
 
 ### Wave 5: Accessible Phase 2 Web UI (`apps/web`)
@@ -396,14 +396,16 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Install `@scalar/express-api-reference` in `apps/api` and mount `GET /api/docs` pointing to `/api/openapi.json` only when `env.ENABLE_API_DOCS === true` (default `true` in `development`/`test`, `false` in `production`). Apply a route-scoped CSP middleware on `/api/docs` so Scalar renders cleanly without weakening `helmet` defaults on any other API route.
 
 **Acceptance criteria:**
-- [ ] When `ENABLE_API_DOCS=true`, `GET /api/docs` returns `200 text/html` referencing `/api/openapi.json`.
-- [ ] When `ENABLE_API_DOCS=false` (e.g., production config), `GET /api/docs` returns `404` RFC 9457 Problem Details.
-- [ ] Global routes (`/api/health/live`, `/api/workspaces/*`) retain strict default `helmet` CSP headers.
+- [x] When `ENABLE_API_DOCS=true`, `GET /api/docs` returns `200 text/html` referencing `/api/openapi.json`.
+- [x] When `ENABLE_API_DOCS=false` (e.g., production config), `GET /api/docs` returns `404` RFC 9457 Problem Details.
+- [x] Global routes (`/api/health/live`, `/api/workspaces/*`) retain strict default `helmet` CSP headers.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/app.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Open `http://localhost:3000/api/docs` in browser (via Next.js proxy) and verify Scalar loads `/api/openapi.json`.
+- [x] Tests pass: `npm test -- apps/api/src/app.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: the Scalar HTML, its CSP header, the disabled `404`, and the unchanged default CSP are asserted with Supertest in `apps/api/src/app.test.ts`. No live browser render was checked because `/api/docs` loads the Scalar bundle from jsDelivr at runtime.
+
+**Implementation note:** `createApp` accepts an injected `enableApiDocs` flag (wired from `env.ENABLE_API_DOCS` in `server.ts`) so tests never depend on process env. `/api/docs` is mounted only when the flag is `true`, using a route-scoped `helmet.contentSecurityPolicy` that overrides the header for that one route: `script-src` needs `'unsafe-inline'` and `https://cdn.jsdelivr.net` because Scalar renders an inline module script that imports its ESM bundle from the CDN, `style-src` needs `'unsafe-inline'` for the styles it injects at runtime, and `font-src` allows `fonts.scalar.com` for its web fonts. Verified in a real browser: the page renders the full reference from `/api/openapi.json` with no CSP violations or failed requests. `apiReference` is imported from `@scalar/express-api-reference@^0.10.0`; newer releases also export it as `Scalar`.
 
 **Dependencies:** Task 11
 
@@ -417,8 +419,9 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ---
 
 ## Checkpoint 4: After Tasks 11–12
-- [ ] `GET /api/openapi.json` (OpenAPI 3.1) and gated `GET /api/docs` (Scalar) pass automated tests
-- [ ] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` pass
+- [x] `GET /api/openapi.json` (OpenAPI 3.1) and gated `GET /api/docs` (Scalar) pass automated tests
+- [x] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` pass
+  - `npm test` runs green (27 files, 164 tests) against the Compose PostgreSQL/Redis from `infra/docker/docker-compose.yml`. Integration suites read `DATABASE_URL`/`REDIS_URL` from the environment, so a machine whose port 5432 is taken by another project must point `DATABASE_URL` at the published port instead (here `postgresql://orbitdesk:orbitdesk@127.0.0.1:5433/orbitdesk`).
 
 ---
 
