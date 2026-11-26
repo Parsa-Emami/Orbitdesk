@@ -130,26 +130,28 @@ const WORK_ITEM_PUBLIC_SELECT = [
 const workItemCursorSchema = z.object({
   updatedAt: z.string().datetime(),
   id: z.string().uuid(),
+  rank: z.number().finite().optional(),
 });
 
-function encodeCursor(item: WorkItem): string {
-  return Buffer.from(
-    JSON.stringify({
-      updatedAt: item.updatedAt,
-      id: item.id,
-    }),
-    'utf8',
-  ).toString('base64url');
+function encodeCursor(updatedAt: string, id: string, rank?: number): string {
+  const payload: { updatedAt: string; id: string; rank?: number } = {
+    updatedAt,
+    id,
+  };
+  if (rank !== undefined) {
+    payload.rank = rank;
+  }
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
 }
 
-function decodeCursor(rawCursor: string): { updatedAt: Date; id: string } {
+function decodeCursor(rawCursor: string): {
+  updatedAt: string;
+  id: string;
+  rank?: number | undefined;
+} {
   try {
     const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
-    const parsed = workItemCursorSchema.parse(JSON.parse(decoded));
-    return {
-      updatedAt: new Date(parsed.updatedAt),
-      id: parsed.id,
-    };
+    return workItemCursorSchema.parse(JSON.parse(decoded));
   } catch {
     throw new AppError({
       code: 'VALIDATION_ERROR',
@@ -290,10 +292,24 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
       filters: ListWorkItemsFilters = {},
     ): Promise<ListWorkItemsResult> {
       const limit = Math.min(Math.max(filters.limit ?? 25, 1), 100);
+      const trimmedQ = filters.q?.trim();
+      const searchQuery = trimmedQ !== undefined && trimmedQ.length > 0 ? trimmedQ : undefined;
 
       let query = db
         .selectFrom('work_items')
         .select(WORK_ITEM_PUBLIC_SELECT)
+        .select(
+          sql<string>`to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+            'cursor_ts',
+          ),
+        )
+        .$if(searchQuery !== undefined, (qb) =>
+          qb.select(
+            sql<number>`ts_rank(search_vector, websearch_to_tsquery('english', ${searchQuery}))`.as(
+              'search_rank',
+            ),
+          ),
+        )
         .where('workspace_id', '=', workspaceId);
 
       if (filters.kind !== undefined) {
@@ -312,36 +328,70 @@ export function createWorkItemsRepo(db: Kysely<Database>): WorkItemsRepo {
         query = query.where('requester_id', '=', filters.requesterId);
       }
 
-      if (filters.q !== undefined && filters.q.length > 0) {
+      if (searchQuery !== undefined) {
         query = query.where(
-          sql<boolean>`search_vector @@ websearch_to_tsquery('english', ${filters.q})`,
+          sql<boolean>`search_vector @@ websearch_to_tsquery('english', ${searchQuery})`,
         );
       }
 
       if (filters.cursor !== undefined) {
         const cursor = decodeCursor(filters.cursor);
-        query = query.where((eb) =>
-          eb.or([
-            eb('updated_at', '<', cursor.updatedAt),
-            eb.and([eb('updated_at', '=', cursor.updatedAt), eb('id', '<', cursor.id)]),
-          ]),
-        );
+        if (searchQuery !== undefined) {
+          if (cursor.rank === undefined) {
+            throw new AppError({
+              code: 'VALIDATION_ERROR',
+              detail: 'Invalid pagination cursor.',
+              errors: [{ field: 'cursor', message: 'Invalid pagination cursor.' }],
+            });
+          }
+          query = query.where(
+            sql<boolean>`(ts_rank(search_vector, websearch_to_tsquery('english', ${searchQuery})), updated_at, id) < (${cursor.rank}::real, ${cursor.updatedAt}::timestamptz, ${cursor.id}::uuid)`,
+          );
+        } else {
+          if (cursor.rank !== undefined) {
+            throw new AppError({
+              code: 'VALIDATION_ERROR',
+              detail: 'Invalid pagination cursor.',
+              errors: [{ field: 'cursor', message: 'Invalid pagination cursor.' }],
+            });
+          }
+          query = query.where(
+            sql<boolean>`(updated_at, id) < (${cursor.updatedAt}::timestamptz, ${cursor.id}::uuid)`,
+          );
+        }
       }
 
-      const rows = await query
-        .orderBy('updated_at', 'desc')
-        .orderBy('id', 'desc')
-        .limit(limit + 1)
-        .execute();
+      if (searchQuery !== undefined) {
+        query = query
+          .orderBy(
+            sql`ts_rank(search_vector, websearch_to_tsquery('english', ${searchQuery}))`,
+            'desc',
+          )
+          .orderBy('updated_at', 'desc')
+          .orderBy('id', 'desc');
+      } else {
+        query = query.orderBy('updated_at', 'desc').orderBy('id', 'desc');
+      }
+
+      const rows = await query.limit(limit + 1).execute();
 
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
       const items = pageRows.map(mapWorkItemRow);
-      const lastItem = items.at(-1);
+      const lastRow = pageRows.at(-1);
 
       return {
         items,
-        nextCursor: hasMore && lastItem !== undefined ? encodeCursor(lastItem) : null,
+        nextCursor:
+          hasMore && lastRow !== undefined
+            ? encodeCursor(
+                lastRow.cursor_ts,
+                lastRow.id,
+                searchQuery !== undefined && lastRow.search_rank !== undefined
+                  ? Number(lastRow.search_rank)
+                  : undefined,
+              )
+            : null,
       };
     },
 

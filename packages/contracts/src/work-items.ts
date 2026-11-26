@@ -31,7 +31,12 @@ export const listWorkItemsQuerySchema = z.object({
   status: workItemStatusSchema.optional(),
   assigneeId: z.string().uuid().optional(),
   requesterId: z.string().uuid().optional(),
-  q: z.string().trim().min(1).max(200).optional(),
+  q: z
+    .string()
+    .trim()
+    .max(200)
+    .transform((value) => (value.length > 0 ? value : undefined))
+    .optional(),
   cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
