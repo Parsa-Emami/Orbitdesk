@@ -1,7 +1,9 @@
 import {
+  createCommentBodySchema,
   createSuccessEnvelope,
   createWorkItemRequestSchema,
   decideApprovalBodySchema,
+  listCommentsQuerySchema,
   listWorkItemsQuerySchema,
   submitApprovalBodySchema,
   updateWorkItemRequestSchema,
@@ -15,11 +17,13 @@ import type {
   WorkspaceContext,
 } from '../../types/express.d.js';
 import type { ApprovalsService } from './approvals.service.js';
+import type { CommentsService } from './comments.service.js';
 import type { WorkItemsService } from './work-items.service.js';
 
 export interface WorkItemsRouterDependencies {
   workItemsService: WorkItemsService;
   approvalsService: ApprovalsService;
+  commentsService?: CommentsService;
 }
 
 interface ScopedRequestContext {
@@ -214,6 +218,57 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
       next(err);
     }
   });
+
+  if (deps.commentsService !== undefined) {
+    const commentsService = deps.commentsService;
+
+    router.get('/:workItemId/comments', async (req, res, next) => {
+      try {
+        const { workspace } = requireScopedContext(req);
+        const { workItemId } = workItemIdParamsSchema.parse({
+          workspaceId: workspace.id,
+          workItemId: req.params['workItemId'],
+        });
+        const query = listCommentsQuerySchema.parse(req.query);
+        const result = await commentsService.listComments(workspace.id, workItemId, query);
+        res.status(200).json(createSuccessEnvelope(result, req.requestId));
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    router.post('/:workItemId/comments', async (req, res, next) => {
+      try {
+        const { auth, workspace } = requireScopedContext(req);
+        const { workItemId } = workItemIdParamsSchema.parse({
+          workspaceId: workspace.id,
+          workItemId: req.params['workItemId'],
+        });
+        const input = createCommentBodySchema.parse(req.body);
+        const result = await commentsService.createComment(
+          workspace.id,
+          auth.user.id,
+          workItemId,
+          input,
+        );
+
+        req.log.info(
+          {
+            event: 'comment.created',
+            workspaceId: workspace.id,
+            actorUserId: auth.user.id,
+            workItemId,
+            commentId: result.comment.id,
+          },
+          'work item comment created',
+        );
+
+        res.status(201).json(createSuccessEnvelope(result, req.requestId));
+      } catch (err) {
+        next(err);
+      }
+    });
+  }
 
   return router;
 }
