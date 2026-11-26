@@ -88,3 +88,15 @@ Individual ADR files live under [`docs/adr/`](adr/) and are consolidated below f
 - **Consequences:**
   - **Positive:** Faster, simpler Terraform provisioning and lower AWS staging cost.
   - **Tradeoff:** `infra/kubernetes/` remains an optional placeholder for future post-90-day expansion.
+
+---
+
+## Decision 007 — Transactional Approver and Assignee Cleanup on Membership Downgrade/Removal
+- **Date:** 2026-11-26
+- **Status:** Accepted
+- **Context:** When a workspace member is downgraded from `Owner`/`Admin` to `Member` or removed from a workspace, leaving them assigned as `approver_id` on `pending` approvals or as `assignee_id` on `work_items` would leave dangling or unauthorized assignments.
+- **Decision:** In the same PostgreSQL transaction as a role downgrade (`Owner`/`Admin` → `Member`) or member removal (`membership.service.ts`), unassign `approver_id = null` on all `pending` approvals in that workspace, and on member removal also clear `assignee_id = null` on `work_items` in that workspace.
+- **Rationale:** Atomic cleanup inside the membership mutation transaction guarantees no stale approver or assignee references remain for removed or demoted members.
+- **Consequences:**
+  - **Positive:** Consistent governance state without background cleanup lag.
+  - **Tradeoff:** `membership.service.ts` invokes transactional cleanup hooks provided by `approvals.service.ts`.

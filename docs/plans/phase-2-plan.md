@@ -42,15 +42,15 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ### Wave 2: Atomic Single-Stage Approvals
 - [x] **Task 4:** Author SQL Migration `0005_approvals.sql` (Partial Unique Index & Composite FKs) and Approval Zod Contracts
 - [x] **Task 5:** Implement `submit-approval` API, `in_review` `PATCH` Lock (`409`), and Approval Outbox Trigger
-- [ ] **Task 6:** Implement `approval/decide` API (Atomic Transitions, Self-Approval Denial, Concurrency) and Member Downgrade/Removal Approver Unassignment
-- [ ] **Checkpoint 2:** Atomic Approvals, Self-Approval Denial & Membership Governance
+- [x] **Task 6:** Implement `approval/decide` API (Atomic Transitions, Self-Approval Denial, Concurrency) and Member Downgrade/Removal Approver Unassignment
+- [x] **Checkpoint 2:** Atomic Approvals, Self-Approval Denial & Membership Governance
 
 ### Wave 3: Comments, Attachments & Full-Text Search
-- [ ] **Task 7:** Author SQL Migration `0006_comments_and_attachments.sql` and Zod Contracts
-- [ ] **Task 8:** Implement Append-Only Comments API (`POST`, Cursor-Paginated `GET`) and Outbox Trigger
-- [ ] **Task 9:** Implement `ObjectStorageAdapter` Local Stub, Attachment Registration (`POST`), Stub Upload (`PUT`), and Workspace-Scoped Download (`GET`)
-- [ ] **Task 10:** Implement Workspace-Scoped Full-Text Search (`?q=` via `websearch_to_tsquery` & `ts_rank`) on `GET .../work-items`
-- [ ] **Checkpoint 3:** Comments, Attachments Stub & Workspace-Scoped Search
+- [x] **Task 7:** Author SQL Migration `0006_comments_and_attachments.sql` and Zod Contracts
+- [x] **Task 8:** Implement Append-Only Comments API (`POST`, Cursor-Paginated `GET`) and Outbox Trigger
+- [x] **Task 9:** Implement `ObjectStorageAdapter` Local Stub, Attachment Registration (`POST`), Stub Upload (`PUT`), and Workspace-Scoped Download (`GET`)
+- [x] **Task 10:** Implement Workspace-Scoped Full-Text Search (`?q=` via `websearch_to_tsquery` & `ts_rank`) on `GET .../work-items`
+- [x] **Checkpoint 3:** Comments, Attachments Stub & Workspace-Scoped Search
 
 ### Wave 4: OpenAPI 3.1 Specification & Scalar Docs UI
 - [ ] **Task 11:** Generate OpenAPI 3.1 Document from `packages/contracts` Zod Schemas (`GET /api/openapi.json`)
@@ -223,14 +223,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Implement `POST /api/workspaces/:workspaceId/work-items/:workItemId/approval/decide`: enforce `actor.userId !== work_item.requester_id` (`403 SELF_APPROVAL_FORBIDDEN`), verify actor is `Owner`, `Admin`, or the designated `approver_id`, atomically update the `pending` approval (`approved` | `changes_requested` | `rejected`), transition `Work Item` (`completed` | `open` | `rejected`) with `version + 1`, write `Audit Entry`, and enqueue an outbox notification to `requester_id`. Also update `membership.service.ts` so both role downgrade (`Owner`/`Admin` → `Member`) and member removal unassign (`approver_id = null`) the user from all `pending` approvals in `:workspaceId` within the same transaction.
 
 **Acceptance criteria:**
-- [ ] `approved` → `completed`, `changes_requested` → `open` (allowing re-submission), `rejected` → `rejected`, each incrementing `version` and writing `Audit Entry` + `outbox_events` in one transaction.
-- [ ] Requester attempting to decide their own item (even as `Owner`/`Admin`) receives `403 SELF_APPROVAL_FORBIDDEN`; concurrent second decision receives `409 VERSION_CONFLICT` / `APPROVAL_ALREADY_DECIDED`.
-- [ ] Downgrading an `Owner`/`Admin` to `Member` or removing a member sets `approver_id = null` on their `pending` approvals in that workspace atomically.
+- [x] `approved` → `completed`, `changes_requested` → `open` (allowing re-submission), `rejected` → `rejected`, each incrementing `version` and writing `Audit Entry` + `outbox_events` in one transaction.
+- [x] Requester attempting to decide their own item (even as `Owner`/`Admin`) receives `403 SELF_APPROVAL_FORBIDDEN`; concurrent second decision receives `409 VERSION_CONFLICT` / `APPROVAL_ALREADY_DECIDED`.
+- [x] Downgrading an `Owner`/`Admin` to `Member` or removing a member sets `approver_id = null` on their `pending` approvals in that workspace atomically.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/approvals.integration.test.ts apps/api/src/modules/identity/membership.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Run parallel `Promise.all` decision test confirming strictly 1 `200` and 1 `409`.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/approvals.integration.test.ts apps/api/src/modules/identity/membership.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Run parallel `Promise.all` decision test confirming strictly 1 `200` and 1 `409`.
 
 **Dependencies:** Task 5
 
@@ -246,8 +246,8 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ---
 
 ## Checkpoint 2: After Tasks 4–6
-- [ ] Full single-stage approval lifecycle, self-approval denial, concurrency `409`, `in_review` `PATCH` lock, and member downgrade/removal approver cleanup pass integration tests
-- [ ] `npm test`, `npm run lint`, `npm run typecheck` pass
+- [x] Full single-stage approval lifecycle, self-approval denial, concurrency `409`, `in_review` `PATCH` lock, and member downgrade/removal approver cleanup pass integration tests
+- [x] `npm test`, `npm run lint`, `npm run typecheck` pass
 
 ---
 
