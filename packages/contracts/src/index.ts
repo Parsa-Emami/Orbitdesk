@@ -5,3 +5,5 @@ export * from './invitations.js';
 export * from './approvals.js';
 export * from './work-items.js';
 export * from './notifications.js';
+export * from './comments.js';
+export * from './attachments.js';

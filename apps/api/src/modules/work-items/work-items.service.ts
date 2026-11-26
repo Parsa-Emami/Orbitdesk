@@ -165,6 +165,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
       return {
         workItem,
         approvals,
+        attachments: [],
         auditEntries: entries.map(serializeAuditEntryDto),
       };
     },

@@ -953,3 +953,142 @@ describe('0005_approvals migration, partial unique index, and composite FK', () 
     ).rejects.toMatchObject({ code: '23514' });
   });
 });
+
+describe('0006_comments_and_attachments migration, indexes, and composite FKs', () => {
+  const realMigrationsDir = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '../../../../db/migrations',
+  );
+  let dbClient: DbClient;
+
+  beforeAll(async () => {
+    dbClient = createDbClient(DATABASE_URL);
+    await runMigrations({ pool: dbClient.pool, migrationsDir: realMigrationsDir });
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0006-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0006-%@example.com'",
+    );
+  });
+
+  afterAll(async () => {
+    await dbClient.pool.query("DELETE FROM workspaces WHERE slug LIKE 'test-0006-%'");
+    await dbClient.pool.query(
+      "DELETE FROM users WHERE lower(email) LIKE 'test-0006-%@example.com'",
+    );
+    await dbClient.close();
+  });
+
+  it('applies 0006_comments_and_attachments.sql idempotently and exposes required indexes', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0006_comments_and_attachments.sql');
+
+    const sqlText = await readFile(
+      join(realMigrationsDir, '0006_comments_and_attachments.sql'),
+      'utf8',
+    );
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+
+    const indexResult = await dbClient.pool.query<{ indexname: string }>(
+      `
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename IN ('comments', 'attachment_metadata')
+      `,
+    );
+    const indexNames = indexResult.rows.map((r) => r.indexname);
+    expect(indexNames).toContain('comments_workspace_work_item_created_idx');
+    expect(indexNames).toContain('attachment_metadata_workspace_work_item_idx');
+  });
+
+  it('rejects cross-workspace (workspace_id, work_item_id) inserts via composite FK', async () => {
+    const userA = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0006-a@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0006 A',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const userB = await dbClient.db
+      .insertInto('users')
+      .values({
+        email: 'test-0006-b@example.com',
+        password_hash: 'scrypt$16384$8$1$salt$hash',
+        display_name: 'User 0006 B',
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws1 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0006-ws1',
+        name: 'WS 0006 1',
+        created_by_user_id: userA.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const ws2 = await dbClient.db
+      .insertInto('workspaces')
+      .values({
+        slug: 'test-0006-ws2',
+        name: 'WS 0006 2',
+        created_by_user_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values([
+        { workspace_id: ws1.id, user_id: userA.id, role: 'owner' },
+        { workspace_id: ws2.id, user_id: userB.id, role: 'owner' },
+      ])
+      .execute();
+
+    const itemWs2 = await dbClient.db
+      .insertInto('work_items')
+      .values({
+        workspace_id: ws2.id,
+        kind: 'request',
+        title: 'WS2 item 0006',
+        requester_id: userB.id,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    await expect(
+      dbClient.db
+        .insertInto('comments')
+        .values({
+          workspace_id: ws1.id,
+          work_item_id: itemWs2.id,
+          author_id: userA.id,
+          body: 'Cross-workspace comment',
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+
+    await expect(
+      dbClient.db
+        .insertInto('attachment_metadata')
+        .values({
+          workspace_id: ws1.id,
+          work_item_id: itemWs2.id,
+          uploaded_by_user_id: userA.id,
+          file_name: 'cross.pdf',
+          mime_type: 'application/pdf',
+          byte_size: 128,
+          storage_key: `test-0006-${Date.now()}`,
+        })
+        .execute(),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+});

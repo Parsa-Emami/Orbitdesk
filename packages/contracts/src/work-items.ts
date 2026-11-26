@@ -7,6 +7,7 @@ import {
   workItemStatusSchema,
 } from './common.js';
 import { approvalSchema } from './approvals.js';
+import { attachmentMetadataSchema } from './attachments.js';
 
 export const workItemIdParamsSchema = z.object({
   workspaceId: z.string().uuid(),
@@ -85,6 +86,7 @@ export const listWorkItemsSuccessEnvelopeSchema = apiSuccessEnvelopeSchema(
 export const workItemDetailResponseSchema = z.object({
   workItem: workItemSchema,
   approvals: z.array(approvalSchema),
+  attachments: z.array(attachmentMetadataSchema),
   auditEntries: z.array(auditEntrySchema),
 });
 export type WorkItemDetailResponse = z.infer<typeof workItemDetailResponseSchema>;

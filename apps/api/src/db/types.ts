@@ -181,6 +181,37 @@ export type NotificationRow = Selectable<NotificationsTable>;
 export type NewNotification = Insertable<NotificationsTable>;
 export type NotificationUpdate = Updateable<NotificationsTable>;
 
+export interface CommentsTable {
+  id: Generated<string>;
+  workspace_id: string;
+  work_item_id: string;
+  author_id: string;
+  body: string;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export type CommentRow = Selectable<CommentsTable>;
+export type NewComment = Insertable<CommentsTable>;
+export type CommentUpdate = Updateable<CommentsTable>;
+
+export interface AttachmentMetadataTable {
+  id: Generated<string>;
+  workspace_id: string;
+  work_item_id: string;
+  uploaded_by_user_id: string;
+  file_name: string;
+  mime_type: string;
+  byte_size: ColumnType<string | number, number, never>;
+  storage_key: string;
+  checksum_sha256: ColumnType<string | null, string | null | undefined, string | null>;
+  created_at: Generated<Date>;
+}
+
+export type AttachmentMetadataRow = Selectable<AttachmentMetadataTable>;
+export type NewAttachmentMetadata = Insertable<AttachmentMetadataTable>;
+export type AttachmentMetadataUpdate = Updateable<AttachmentMetadataTable>;
+
 export interface Database {
   schema_migrations: SchemaMigrationsTable;
   users: UsersTable;
@@ -193,4 +224,6 @@ export interface Database {
   approvals: ApprovalsTable;
   outbox_events: OutboxEventsTable;
   notifications: NotificationsTable;
+  comments: CommentsTable;
+  attachment_metadata: AttachmentMetadataTable;
 }

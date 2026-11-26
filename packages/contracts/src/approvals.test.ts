@@ -120,6 +120,7 @@ describe('approval contracts', () => {
     const detail = {
       workItem: sampleWorkItem,
       approvals: [sampleApproval],
+      attachments: [],
       auditEntries: [],
     };
     expect(workItemDetailResponseSchema.parse(detail)).toEqual(detail);
