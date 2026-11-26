@@ -23,7 +23,7 @@
   "errors": []
 }
 ```
-- **OpenAPI 3.1 Specification:** Generated automatically from Zod schemas in `packages/contracts`, served at `GET /api/openapi.json`, and rendered interactively via Scalar at `GET /api/docs` when `ENABLE_API_DOCS=true` (enabled by default in `development`/`test`, disabled in `production`).
+- **OpenAPI 3.1 Specification:** Generated automatically from the Zod schemas in `packages/contracts` by `createOpenApiDocument()` (`packages/contracts/src/openapi.ts`), served at `GET /api/openapi.json`, and rendered interactively via Scalar at `GET /api/docs` when `ENABLE_API_DOCS=true` (enabled by default in `development`/`test`, disabled in `production`).
 
 ## 2. API Rules
 - Validate all request params, query strings, and JSON bodies server-side using `packages/contracts` Zod schemas.
@@ -106,6 +106,14 @@
 - **Authentication:** Workspace `Owner` or `Admin`
 - **Request:** `{ "email": "sam@example.com", "role": "member" }`
 - **Response (`201`):** Creates 7-day `Invitation` (storing only `token_hash`), writes `Audit Entry` + outbox notification, returns invitation metadata (and raw token in dev/test or invite URL).
+
+#### `GET /api/workspaces/:workspaceId/invitations`
+- **Authentication:** Workspace `Owner` or `Admin`
+- **Response (`200`):** List of workspace `Invitation`s with their current status (`pending`, `accepted`, `revoked`, `expired`).
+
+#### `DELETE /api/workspaces/:workspaceId/invitations/:invitationId`
+- **Authentication:** Workspace `Owner` or `Admin`
+- **Response (`204`):** Marks the invitation `revoked_at = now()`, writes an `Audit Entry`, and records the revocation.
 
 #### `POST /api/invitations/:token/accept`
 - **Authentication:** Authenticated Session (rate-limited; authenticated user email must match `invitation.email`)

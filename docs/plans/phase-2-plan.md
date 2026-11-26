@@ -53,7 +53,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 - [x] **Checkpoint 3:** Comments, Attachments Stub & Workspace-Scoped Search
 
 ### Wave 4: OpenAPI 3.1 Specification & Scalar Docs UI
-- [ ] **Task 11:** Generate OpenAPI 3.1 Document from `packages/contracts` Zod Schemas (`GET /api/openapi.json`)
+- [x] **Task 11:** Generate OpenAPI 3.1 Document from `packages/contracts` Zod Schemas (`GET /api/openapi.json`)
 - [ ] **Task 12:** Mount Scalar Interactive API Reference (`GET /api/docs`) Gated by `ENABLE_API_DOCS` with Scoped CSP
 - [ ] **Checkpoint 4:** Automated OpenAPI 3.1 Contract & Interactive Docs
 
@@ -367,14 +367,16 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Install `@asteasolutions/zod-to-openapi` in `packages/contracts`, create an OpenAPI 3.1 registry module (`packages/contracts/src/openapi.ts`) registering all Phase 1 and Phase 2 routes, request/response envelopes, cookie auth scheme, and RFC 9457 error responses, and expose `GET /api/openapi.json` from `apps/api`. Add automated contract tests verifying the generated document is valid OpenAPI `3.1.0` and covers all documented endpoints.
 
 **Acceptance criteria:**
-- [ ] `GET /api/openapi.json` returns `200 application/json` with `"openapi": "3.1.0"` and paths matching `docs/API.md`.
-- [ ] Generated schemas include `ProblemDetails`, `WorkItem`, `Approval`, `Comment`, `AttachmentMetadata`, `Notification`, and `AuditEntry`.
-- [ ] Unit/integration contract tests fail if a schema registration breaks or drifts.
+- [x] `GET /api/openapi.json` returns `200 application/json` with `"openapi": "3.1.0"` and paths matching `docs/API.md`.
+- [x] Generated schemas include `ProblemDetails`, `WorkItem`, `Approval`, `Comment`, `AttachmentMetadata`, `Notification`, and `AuditEntry`.
+- [x] Unit/integration contract tests fail if a schema registration breaks or drifts.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/contracts/src/openapi.test.ts apps/api/src/app.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: `curl http://localhost:4000/api/openapi.json` returns valid JSON.
+- [x] Tests pass: `npm test -- packages/contracts/src/openapi.test.ts apps/api/src/app.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: covered by the Supertest assertion in `apps/api/src/app.test.ts`; no live `curl` was run because it needs a running PostgreSQL + Redis stack.
+
+**Implementation note:** `@asteasolutions/zod-to-openapi` is pinned to the Zod v3 line (`^7.3.4`). `createOpenApiDocument()` memoizes the document, extends Zod lazily behind a guard, and is mounted on `app.ts` before the CSRF middleware; the document is public and is not gated by `ENABLE_API_DOCS` (that gate belongs to `/api/docs` in Task 12). `GET`/`DELETE /api/workspaces/:workspaceId/invitations` were added to `docs/API.md` so documented paths match the implemented routes.
 
 **Dependencies:** Task 3, Task 6, Task 8, Task 9, Task 10
 

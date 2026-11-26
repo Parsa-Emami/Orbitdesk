@@ -1,4 +1,4 @@
-import { createSuccessEnvelope } from '@orbitdesk/contracts';
+import { createOpenApiDocument, createSuccessEnvelope } from '@orbitdesk/contracts';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
@@ -74,6 +74,10 @@ export function createApp(deps: AppDependencies): Express {
     } catch (err) {
       next(err);
     }
+  });
+
+  app.get('/api/openapi.json', (_req, res) => {
+    res.status(200).json(createOpenApiDocument());
   });
 
   if (deps.allowedOrigins !== undefined) {

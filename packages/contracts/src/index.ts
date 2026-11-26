@@ -7,3 +7,4 @@ export * from './work-items.js';
 export * from './notifications.js';
 export * from './comments.js';
 export * from './attachments.js';
+export * from './openapi.js';

@@ -175,6 +175,33 @@ describe('Express server shell', () => {
     expect(rawBody).not.toContain('db password leaked');
     expect(rawBody).not.toContain('at ');
   });
+
+  it('GET /api/openapi.json returns the generated OpenAPI 3.1 document', async () => {
+    const app = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+    });
+
+    const res = await request(app).get('/api/openapi.json');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.body.openapi).toBe('3.1.0');
+
+    const paths = res.body.paths as Record<string, unknown>;
+    expect(Object.keys(paths)).toContain('/api/health/live');
+    expect(Object.keys(paths)).toContain('/api/workspaces/{workspaceId}/work-items');
+    expect(Object.keys(paths)).toContain(
+      '/api/workspaces/{workspaceId}/work-items/{workItemId}/approval/decide',
+    );
+
+    const components = res.body.components as { schemas: Record<string, unknown> };
+    expect(Object.keys(components.schemas)).toEqual(
+      expect.arrayContaining(['ProblemDetails', 'WorkItem', 'Approval']),
+    );
+  });
 });
 
 describe('parseEnv', () => {
