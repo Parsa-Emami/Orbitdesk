@@ -405,7 +405,12 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
       return Promise.resolve(
         createJsonResponse(
           {
-            data: { workItem: WORK_ITEM_1, auditEntries: [AUDIT_1] },
+            data: {
+              workItem: WORK_ITEM_1,
+              approvals: [],
+              attachments: [],
+              auditEntries: [AUDIT_1],
+            },
             meta: { requestId: 'req_detail' },
           },
           { status: 200 },
@@ -473,7 +478,12 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
       return Promise.resolve(
         createJsonResponse(
           {
-            data: { workItem: itemToReturn, auditEntries: entriesToReturn },
+            data: {
+              workItem: itemToReturn,
+              approvals: [],
+              attachments: [],
+              auditEntries: entriesToReturn,
+            },
             meta: { requestId: `req_detail_${getCount}` },
           },
           { status: 200 },
