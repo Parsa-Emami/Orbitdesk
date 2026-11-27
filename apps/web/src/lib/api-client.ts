@@ -10,9 +10,12 @@ import {
   createWorkspaceSuccessEnvelopeSchema,
   listAuditEntriesSuccessEnvelopeSchema,
   listCommentsSuccessEnvelopeSchema,
+  listNotificationsSuccessEnvelopeSchema,
   listWorkItemsSuccessEnvelopeSchema,
   listWorkspaceInvitationsSuccessEnvelopeSchema,
   listWorkspaceMembersSuccessEnvelopeSchema,
+  markAllNotificationsReadSuccessEnvelopeSchema,
+  markNotificationReadSuccessEnvelopeSchema,
   problemDetailsSchema,
   registerResponseSchema,
   updateMemberRoleSuccessEnvelopeSchema,
@@ -38,11 +41,15 @@ import {
   type ListAuditEntriesResponse,
   type ListCommentsQuery,
   type ListCommentsResponse,
+  type ListNotificationsQuery,
+  type ListNotificationsResponse,
   type ListWorkItemsQuery,
   type ListWorkItemsResponse,
   type ListWorkspaceInvitationsResponse,
   type ListWorkspaceMembersResponse,
   type LoginRequest,
+  type MarkAllNotificationsReadResponse,
+  type MarkNotificationReadResponse,
   type ProblemFieldError,
   type RegisterRequest,
   type RegisterResponse,
@@ -541,6 +548,48 @@ export function listAuditEntries(
   return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/audit-entries${qs}`, {
     method: 'GET',
     parseEnvelope: (raw) => listAuditEntriesSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function listNotifications(
+  workspaceId: string,
+  query: ListNotificationsQuery = {},
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<ListNotificationsResponse>> {
+  const qs = buildQueryString({
+    cursor: query.cursor,
+    limit: query.limit,
+  });
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/notifications${qs}`, {
+    method: 'GET',
+    parseEnvelope: (raw) => listNotificationsSuccessEnvelopeSchema.parse(raw),
+    fetchImpl,
+  });
+}
+
+export function markNotificationRead(
+  workspaceId: string,
+  notificationId: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<MarkNotificationReadResponse>> {
+  return apiRequest(
+    `/api/workspaces/${encodeURIComponent(workspaceId)}/notifications/${encodeURIComponent(notificationId)}/read`,
+    {
+      method: 'POST',
+      parseEnvelope: (raw) => markNotificationReadSuccessEnvelopeSchema.parse(raw),
+      fetchImpl,
+    },
+  );
+}
+
+export function markAllNotificationsRead(
+  workspaceId: string,
+  fetchImpl?: typeof fetch,
+): Promise<ApiSuccessEnvelope<MarkAllNotificationsReadResponse>> {
+  return apiRequest(`/api/workspaces/${encodeURIComponent(workspaceId)}/notifications/read-all`, {
+    method: 'POST',
+    parseEnvelope: (raw) => markAllNotificationsReadSuccessEnvelopeSchema.parse(raw),
     fetchImpl,
   });
 }

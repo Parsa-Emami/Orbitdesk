@@ -4,6 +4,7 @@ import * as React from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation.js';
 import type { AuthResponse, WorkspaceRole } from '@orbitdesk/contracts';
 import { Alert, Button, FOCUS_RING_CLASSES } from '@orbitdesk/ui';
+import { NotificationsPanel } from '../../../features/workspace/notifications-panel.js';
 import { WorkspaceContext } from '../../../features/workspace/workspace-context.js';
 import { ApiClientError, getCurrentAuth, logoutUser } from '../../../lib/api-client.js';
 
@@ -210,6 +211,11 @@ export default function WorkspaceLayout({ children }: { children: React.ReactNod
               >
                 New workspace
               </a>
+
+              <NotificationsPanel
+                workspaceId={activeWorkspace.id}
+                workspaceSlug={activeWorkspace.slug}
+              />
 
               <Button
                 variant="secondary"
