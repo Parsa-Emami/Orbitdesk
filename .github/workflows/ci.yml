@@ -88,6 +88,11 @@ jobs:
       - name: Run unit and integration tests
         run: npm test
 
+      - name: Run security negative suite
+        env:
+          REQUIRE_SECURITY_INFRA: 'true'
+        run: npm run test:security
+
       - name: Build workspaces
         run: npm run build
 

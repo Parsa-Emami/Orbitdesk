@@ -15,7 +15,7 @@
     "test": "vitest run",
     "test:security": "vitest run tests/security",
     "test:e2e": "playwright test",
-    "test:load": "npm run test:load --workspaces --if-present",
+    "test:load": "k6 run tests/load/baseline.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit"
