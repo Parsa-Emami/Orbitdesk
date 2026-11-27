@@ -13,7 +13,7 @@
     "dev": "npm run dev --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run",
-    "test:security": "npm run test:security --workspaces --if-present",
+    "test:security": "vitest run tests/security",
     "test:e2e": "playwright test",
     "test:load": "npm run test:load --workspaces --if-present",
     "lint": "eslint . && prettier --check .",

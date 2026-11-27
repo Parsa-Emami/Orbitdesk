@@ -11,7 +11,8 @@
     "apps/**/*.ts",
     "apps/**/*.tsx",
     "playwright.config.ts",
-    "tests/e2e/**/*.ts"
+    "tests/e2e/**/*.ts",
+    "tests/security/**/*.ts"
   ],
   "exclude": ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/next-env.d.ts"]
 }

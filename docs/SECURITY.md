@@ -1,5 +1,7 @@
 # Security Guidelines
 
+> **Threat Model:** See [THREAT_MODEL.md](THREAT_MODEL.md) for Orbitdesk's STRIDE threat model, trust boundaries, asset inventory, residual risks, and mapping to the automated negative security suite in [`tests/security/`](../tests/security/README.md).
+
 ## 1. Authentication & Authorization
 - **Provider & Methods:** Custom first-party authentication in `apps/api/src/modules/identity` using Email + Password hashed with `Argon2id` (or `scrypt` with high cost factor), backed by **server-side opaque sessions** in PostgreSQL (with optional Redis lookup cache).
 - **Session Transport:** Delivered exclusively via `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` (in staging/production) cookies behind the same-origin `/api/*` proxy ([ADR-0003](adr/0003-server-sessions-and-same-origin-proxy.md)). Raw session tokens are hashed (`SHA-256`) before persistence in `sessions.token_hash`.
@@ -34,8 +36,8 @@
   - Allowed MIME types whitelist (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain`, `text/csv`, `application/json`) and max file size (`10 MB`) enforced before issuing presigned upload contracts.
 
 ## 5. Security Checklist
-- [ ] Server-side session & live workspace membership authorization enforced on every route
-- [ ] Cross-workspace denial (`403`/`404`) and self-approval denial verified by `tests/security`
-- [ ] Last-Owner Guard and automatic unassignment of removed/downgraded `Approver`s verified in transactions
-- [ ] Zod input validation, CSRF Origin check, `helmet` headers, and Redis auth rate limiting active
-- [ ] Secrets isolated, tokens hashed at rest, and error responses sanitized to RFC 9457
+- [x] Server-side session & live workspace membership authorization enforced on every route (`tests/security/http-and-rbac-boundaries.security.test.ts`, `tests/security/postgres-redis-isolation.security.test.ts`)
+- [x] Cross-workspace denial (`403`/`404`) and self-approval denial verified by `tests/security`
+- [x] Last-Owner Guard and automatic unassignment of removed/downgraded `Approver`s verified in transactions (`tests/security/postgres-redis-isolation.security.test.ts`)
+- [x] Zod input validation, CSRF Origin check, `helmet` headers, and Redis auth rate limiting active (`tests/security/http-and-rbac-boundaries.security.test.ts`)
+- [x] Secrets isolated, tokens hashed at rest, and error responses sanitized to RFC 9457 (see [THREAT_MODEL.md](THREAT_MODEL.md))
