@@ -20,8 +20,9 @@
 ## 2. Metrics, Tracing, Monitoring & Alerts
 - **OpenTelemetry Instrumentation:**
   - Standard OpenTelemetry Node SDK exporting traces and metrics over **OTLP/HTTP** (`OTEL_EXPORTER_OTLP_ENDPOINT`).
-  - **Local Verification:** Optional Docker Compose profile (`infra/docker/`) running an OpenTelemetry Collector + Jaeger/Grafana viewer.
-  - **Staging Verification:** Exports to configured cloud OTLP backend (e.g., AWS CloudWatch / Grafana Cloud).
+  - **Opt-In / Graceful No-Op Default:** When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset or empty, the SDK remains cleanly disabled (no-op) so local development, unit tests, and CI run without collector connection errors while `pino` structured JSON logging remains active. When configured, OTLP/HTTP export and automatic `traceId`/`spanId` log correlation activate across `orbitdesk-api`, `orbitdesk-worker`, and `orbitdesk-web`.
+  - **Local Verification:** Optional Docker Compose profile (`--profile otel` in `infra/docker/docker-compose.yml`) running `grafana/otel-lgtm` (all-in-one OTel Collector + Tempo traces + Prometheus metrics + Loki logs + Grafana UI).
+  - **Cloud / Self-Hosted Production Verification:** Exports to any deployer-configured OTLP/HTTP backend (e.g., Grafana Cloud, AWS CloudWatch/X-Ray, or self-hosted OTel Collector).
 - **Traced Boundaries:**
   - Incoming HTTP requests (`apps/web` → `apps/api`)
   - PostgreSQL queries and transactions executed via `Kysely` / `pg`

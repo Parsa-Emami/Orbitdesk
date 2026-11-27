@@ -18,7 +18,7 @@
 - Never hard-code credentials or commit `.env` files or production/staging secrets.
 - Never expose private variables to client-side Next.js bundles (only variables explicitly prefixed with `NEXT_PUBLIC_` may be read by browser code, and no secrets may ever use `NEXT_PUBLIC_`).
 - **Public Vars:** `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_APP_ENV`
-- **Private Vars:** `DATABASE_URL`, `REDIS_URL`, `SESSION_COOKIE_SECRET`, `INTERNAL_API_ORIGIN`, `S3_BUCKET_NAME`, `S3_REGION`, `S3_ENDPOINT`, `SES_FROM_EMAIL`, `OTEL_EXPORTER_OTLP_ENDPOINT` (see [ENVIRONMENT.md](ENVIRONMENT.md) for full list).
+- **Private Vars:** `DATABASE_URL`, `REDIS_URL`, `SESSION_COOKIE_SECRET`, `INTERNAL_API_ORIGIN`, `S3_BUCKET_NAME`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `SES_FROM_EMAIL`, `SMTP_USER`, `SMTP_PASS`, `OTEL_EXPORTER_OTLP_ENDPOINT` (see [ENVIRONMENT.md](ENVIRONMENT.md) for full list).
 
 ## 3. API & Data Protection
 - **Input Validation:** Every route validates params, query, and body through strict Zod schemas from `packages/contracts` (`unknown` keys stripped or rejected).

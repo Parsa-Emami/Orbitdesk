@@ -9,7 +9,7 @@
 - **Brand Voice:** Direct, concise, operational, and unambiguous. Use canonical domain terms from [GLOSSARY.md](../GLOSSARY.md) (`Workspace`, `Work Item`, `Request`, `Task`, `Approval`, `Approver`, `Membership`, `Invitation`).
 
 ## 2. Color Palette
-> Note: Default accessible high-contrast tokens below use Tailwind CSS Slate/Indigo scales (`[TBD — needs decision]` if custom brand hex palette is desired later).
+> Note: The accessible high-contrast Tailwind CSS Slate/Indigo scales and `Inter` / `JetBrains Mono` typography below are the locked v1.0 design tokens for Orbitdesk.
 
 - **Primary / Secondary:** `#4F46E5` (Indigo 600) / `#334155` (Slate 700)
 - **Background / Surface:** `#F8FAFC` (Slate 50) / `#FFFFFF` (White)

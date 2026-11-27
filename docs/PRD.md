@@ -105,8 +105,11 @@
   - Accessible web UI (`apps/web` + `packages/ui`) for workspace queue & detail views, plus Playwright E2E test verifying core journey, keyboard navigation, and cross-workspace denial.
 - **Must Have (60-Day Milestone):**
   - Atomic `Approval` workflow (`in_review`, `Pending` → `Approved`/`ChangesRequested`/`Rejected`), `Comment`s, `Attachment Metadata`, PostgreSQL `tsvector` search, Transactional Outbox + BullMQ `notifications`, Zod-generated OpenAPI 3.1 spec, security negative tests (`tests/security`), threat model, and `k6` load baseline (`tests/load`).
-- **Must Have (90-Day Milestone):**
-  - AWS staging deployment with modular Terraform (`ECS Fargate`, `ALB`, `RDS PostgreSQL`, `ElastiCache Redis`, `S3`, `SES`), OpenTelemetry instrumentation (OTLP + structured JSON logs), SLO verification (`99.5%` availability, `p95 < 250ms`), RDS PITR restore drill, and immutable image rollback evidence.
+- **Must Have (90-Day Milestone — `v1.0.0` Open-Source Release):**
+  - Real S3-compatible object storage adapter (`S3_ENDPOINT` for AWS S3 / MinIO / R2) and outbound email adapters (`ses` + `smtp`) with optional local Docker Compose profiles (`otel`, `storage`, `mail`).
+  - Self-hosted production Docker Compose (`infra/docker/docker-compose.prod.yml`) and multi-stage Dockerfiles (`web`, `api`/`worker`/`migrate`) plus modular AWS ECS Fargate Terraform blueprint (`infra/terraform/modules/` + `envs/staging/` with `backend.hcl.example` and `terraform.tfvars.example`, default `us-east-1`).
+  - OpenTelemetry instrumentation (`apps/api`, `worker`, `apps/web`) with graceful no-op when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `grafana/otel-lgtm` local verification profile, and correlated `pino` JSON logs (`requestId`, `traceId`, `spanId`, `workspaceId`).
+  - Reproducible local database backup/restore (`pg_dump`) and immutable SHA-tag image rollback drills (plus AWS RDS PITR runbook), CI validation (`docker build`, `terraform validate`) + `ghcr.io` image publishing on `v*` tags, and open-source community files (MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md`, GitHub Issue/PR templates).
 - **Non-Goals (Out of Scope):**
   - Multi-step sequential or N-of-M quorum approval chains.
   - Public uninvited self-signup into existing workspaces.
@@ -120,9 +123,9 @@
   - Domain vocabulary must adhere strictly to [GLOSSARY.md](../GLOSSARY.md).
 - **Assumptions:**
   - Target workspaces belong to small and mid-sized teams where a modular monolith backed by a single PostgreSQL primary and Redis instance meets throughput and latency goals.
-- **Open Questions:**
-  - `[TBD — needs decision]` Final brand visual tokens (exact primary/semantic hex colors and custom typeface, if any, beyond default accessible slate/indigo tokens in `docs/DESIGN_SYSTEM.md`).
-  - `[TBD — needs decision]` Production/staging custom domain name and AWS account/region details for Milestone 3 Terraform (`docs/ENVIRONMENT.md` and `docs/DEPLOYMENT.md`).
+- **Resolved Decisions (v1.0.0 Open-Source Baseline):**
+  - **Brand Visual Tokens:** Tailwind CSS Slate/Indigo high-contrast accessible palette and `Inter` / `JetBrains Mono` typography are locked as the official v1.0 design system ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).
+  - **Deployment & Cloud Parameters:** No personal AWS account IDs, domains, or bucket names are hardcoded in the repository. Deployers supply domain, S3 bucket, SES/SMTP sender, AWS region (default `us-east-1`), and optional OTLP endpoint via environment variables or `terraform.tfvars` ([ENVIRONMENT.md](ENVIRONMENT.md), [DEPLOYMENT.md](DEPLOYMENT.md)).
 
 ## 8. Definition of Done
 - [ ] Requirements implemented and critical flows verified against acceptance criteria

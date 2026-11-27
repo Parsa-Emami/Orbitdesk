@@ -2,11 +2,11 @@
 
 **Schedule** — Full-stack track · 30/60/90 days.
 
-| Stage | Implementation | Acceptance evidence |
-|---|---|---|
-| **30 days (`NOW`)** | Bootstrap monorepo, strict TypeScript, Compose and CI. Add sessions, membership and core work-item lifecycle. | A workspace member completes one authenticated core journey, with cross-workspace denial and keyboard checks. |
-| **60 days (`NEXT`)** | Add comments, approvals, notifications, jobs, search, OpenAPI, Playwright and threat modeling. | Approval and membership rules pass integration and browser tests. Job retries and search scoping are demonstrable. |
-| **90 days (`LATER`)** | Stage on AWS with Terraform, add OpenTelemetry, SLO, backups and rollback evidence. | A fresh deployment, restore drill and case-study walkthrough reproduce the critical flow and its operational evidence. |
+| Stage | Status | Implementation | Acceptance evidence |
+|---|---|---|---|
+| **30 days (`NOW`)** | Completed | Bootstrap monorepo, strict TypeScript, Compose and CI. Add sessions, membership and core work-item lifecycle. | A workspace member completes one authenticated core journey, with cross-workspace denial and keyboard checks. |
+| **60 days (`NEXT`)** | Completed | Add comments, approvals, notifications, jobs, search, OpenAPI, Playwright, threat model, security suite and k6 baseline. | Approval and membership rules pass integration, security and browser tests. Job retries and search scoping are demonstrable. |
+| **90 days (`LATER` — `v1.0.0`)** | In Progress | Add S3/SES/SMTP adapters, OpenTelemetry (`grafana/otel-lgtm`), self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, CI/GHCR release pipeline, operational drills and open-source packaging. | Fresh self-hosted deployment, `terraform validate`, OTel + SLO verification, reproducible restore/rollback drills and open-source community files pass. |
 
 ---
 
@@ -28,11 +28,14 @@
 - Generate OpenAPI 3.1 specification from `packages/contracts` Zod schemas (`GET /api/openapi.json`).
 - Author STRIDE threat model (`docs/THREAT_MODEL.md`), complete negative security test suite (`tests/security/`), expand Playwright E2E coverage (`tests/e2e/`), and establish `k6` load baseline (`tests/load/`).
 
-## LATER — Milestone 3 (Days 61–90: AWS Staging, OpenTelemetry, SLOs & Operational Evidence)
-- Build modular Terraform in `infra/terraform/` (`modules/` + `envs/staging/`) with S3 remote state and locking for AWS ECS Fargate (`web`, `api`, `worker`), ALB path-based routing (`/api/*`), RDS PostgreSQL, ElastiCache Redis, S3, and SES.
-- Instrument `apps/api` (`server` & `worker`) and `apps/web` with OpenTelemetry SDK (OTLP/HTTP exporter) and correlated structured JSON logs (`requestId`, `traceId`, `workspaceId`).
-- Verify staging SLO targets (`Availability >= 99.5%`, `p95 < 250ms`, `0` cross-tenant leaks or duplicate notifications).
-- Execute and record RDS snapshot / PITR restore drill to a temporary instance and immutable container image-tag rollback drill.
+## LATER — Milestone 3 (Days 61–90: Open-Source `v1.0.0`, Self-Hosting, AWS Blueprint, OpenTelemetry & Operational Drills)
+- Implement production object storage and email adapters in `apps/api`: real S3-compatible storage (`@aws-sdk/client-s3` with optional `S3_ENDPOINT` for MinIO/R2) and outbound email (`ses` via `@aws-sdk/client-ses` + generic `smtp`), wired through strict Zod env validation.
+- Instrument `apps/api` (`server` & `worker`) and `apps/web` with OpenTelemetry SDK (OTLP/HTTP exporter, graceful no-op when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset), correlated `pino` JSON logs (`requestId`, `traceId`, `spanId`, `workspaceId`), and custom invariant metrics.
+- Expand `infra/docker/docker-compose.yml` with optional local verification profiles (`otel` using `grafana/otel-lgtm`, `storage` using MinIO, and `mail` using Mailpit), author multi-stage Dockerfiles (`web`, `api`), and add self-hosted `infra/docker/docker-compose.prod.yml` using Next.js same-origin `/api/*` routing.
+- Build modular AWS ECS Fargate Terraform blueprint in `infra/terraform/` (`modules/` + `envs/staging/`) with parameterized S3 remote state (`backend.hcl.example`, `terraform.tfvars.example`, default `us-east-1`) for ECS Fargate (`web`, `api`, `worker`), ALB path routing (`/api/*`), RDS PostgreSQL, ElastiCache Redis, S3, and SES.
+- Add GitHub Actions CI checks for `docker build` and `terraform fmt -check` / `terraform validate`, plus immutable container image publishing to `ghcr.io` on `v*` release tags.
+- Deliver reproducible local database backup/restore (`pg_dump`) and immutable SHA-tag image rollback drill scripts/evidence (plus AWS RDS PITR runbook) and verify SLO targets (`Availability >= 99.5%`, `p95 < 250ms`, `0` cross-tenant leaks or duplicate notifications).
+- Complete open-source release packaging for `v1.0.0`: MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md` (GitHub Private Vulnerability Reporting), GitHub Issue/PR templates, and refreshed public `README.md`.
 
 ## DEFERRED / NOT PLANNED
 - Kubernetes (`infra/kubernetes/` / Amazon EKS) manifests and deployment (deferred beyond the 90-day cloud baseline per [ADR-0006](adr/0006-ecs-fargate-staging-over-eks.md)).

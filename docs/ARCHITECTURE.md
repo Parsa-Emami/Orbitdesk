@@ -49,7 +49,8 @@
 │   └── web/
 │       └── src/
 │           └── features/
-│               └── work-items/      # Accessible work queues, detail, comments and approval UI
+│               ├── work-items/      # Accessible work queues, detail, comments and approval UI
+│               └── workspace/       # Workspace header, switcher, members and notifications UI
 ├── packages/
 │   ├── config/                      # Shared TypeScript and lint configuration
 │   ├── contracts/                   # Zod schemas, RFC 9457 errors, OpenAPI 3.1 schemas & shared types
@@ -58,9 +59,9 @@
 │   ├── migrations/                  # Plain SQL workspace-scoped PostgreSQL tables, constraints & migrations
 │   └── seeds/                       # Synthetic teams, memberships and sample work items
 ├── infra/
-│   ├── docker/                      # Local Compose services (PostgreSQL, Redis, OTel profile) & Dockerfiles
-│   ├── terraform/                   # Modular AWS infrastructure (ECS Fargate, ALB, RDS, ElastiCache, S3)
-│   └── kubernetes/                  # Optional later manifests (deferred beyond 90-day roadmap)
+│   ├── docker/                      # Local Compose (Postgres, Redis, optional otel/storage/mail), prod Compose & Dockerfiles
+│   ├── terraform/                   # Modular AWS blueprint (ECS Fargate, ALB, RDS, ElastiCache, S3, SES)
+│   └── kubernetes/                  # Optional later manifests (deferred beyond 90-day roadmap per ADR-0006)
 ├── tests/
 │   ├── e2e/                         # Playwright core work journeys, keyboard paths and decision states
 │   ├── load/                        # k6 controlled API and database load baseline
@@ -73,6 +74,7 @@
 | Directory | Responsibility |
 |---|---|
 | [`apps/web/src/features/work-items/`](../apps/web/src/features/work-items/README.md) | Accessible work queues, detail, comments and approval UI. |
+| `apps/web/src/features/workspace/` | Workspace header, notifications dialog, and workspace-scoped UI helpers. |
 | [`apps/api/src/modules/identity/`](../apps/api/src/modules/identity/README.md) | Session lifecycle, membership and workspace role policies. |
 | [`apps/api/src/modules/work-items/`](../apps/api/src/modules/work-items/README.md) | Requests, tasks, comments, deadlines and approvals. |
 | [`apps/api/src/modules/notifications/`](../apps/api/src/modules/notifications/README.md) | Background notifications, audit links and idempotency. |

@@ -1,24 +1,54 @@
 # Orbitdesk
 
-A multi-tenant workspace for team requests, tasks and approvals.
+A multi-tenant open-source workspace platform for team requests, tasks, and atomic approvals.
 
-**Status** — Repository design, domain glossary, architecture decision records, and full production specification complete. The application runtime is ready for Milestone 1 (30-day) implementation.
+**Status** — Milestones 1 and 2 (identity, multi-tenant workspaces, work items, atomic approvals, comments, attachments, full-text search, transactional outbox notifications, OpenAPI 3.1, negative security suite, Playwright E2E/a11y, and k6 load baseline) are complete. Milestone 3 (`v1.0.0` open-source release: S3/SES/SMTP adapters, OpenTelemetry, self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, operational drills, and community packaging) is in progress.
 
-## Product scope
+## Product Scope
 
-Small and mid-sized teams manage workspaces, invite members, create requests or tasks (`Work Item`s), comment, and approve changes. Search, activity, notifications, attachment metadata, audit history and a dashboard support the main workflow.
+Small and mid-sized teams manage workspaces, invite members, create requests or tasks (`Work Item`s), comment, attach files, and execute atomic single-stage `Approval` decisions with full immutable `Audit Entry` history and idempotent `Notification`s.
 
-## Planned stack
+## Tech Stack
 
-Next.js/React, strict TypeScript, Node.js/Express, Kysely + PostgreSQL, Redis + BullMQ, Zod + OpenAPI 3.1, Tailwind CSS + Radix UI, Vitest + Supertest + Playwright + k6, Docker Compose, AWS ECS Fargate/Terraform, OpenTelemetry.
+Next.js/React, strict TypeScript, Node.js (`v24.x`)/Express, Kysely + PostgreSQL 16, Redis 7 + BullMQ, Zod + OpenAPI 3.1, Tailwind CSS + Radix UI, Vitest + Supertest + Playwright + k6, Docker Compose, AWS ECS Fargate / Terraform, OpenTelemetry.
+
+## Quickstart (Local Development)
+
+```bash
+# 1. Start PostgreSQL 16 and Redis 7 (optional profiles: --profile otel --profile storage --profile mail)
+docker compose -f infra/docker/docker-compose.yml up -d
+
+# 2. Copy local environment defaults and install dependencies
+cp .env.example .env
+npm install
+
+# 3. Run web (http://localhost:3000) and API (http://localhost:4000)
+npm run dev
+```
+
+Run verification suites:
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:security
+npm run test:e2e
+```
 
 ## Architecture
 
-Build a modular Express API (`apps/api`) and a Next.js frontend (`apps/web`) inside one `npm workspaces` monorepo. PostgreSQL owns workspaces, memberships, work items, approvals, audit history, and transactional outbox events. Use Redis for bounded coordination, session lookup caching, rate limiting, and BullMQ job delivery. Keep role policies and mutations on the API behind a same-origin `/api/*` proxy.
+Modular Express API (`apps/api`, `server` and `worker` entrypoints) and Next.js frontend (`apps/web`) inside one `npm workspaces` monorepo. PostgreSQL owns workspaces, memberships, work items, approvals, audit history, and transactional outbox events. Redis powers bounded coordination, session lookup caching, rate limiting, and BullMQ job delivery. Role policies and mutations stay on the API behind a same-origin `/api/*` proxy.
 
-## Acceptance
+## Core Invariants
 
 A member can act only within an authorized workspace. Approval transitions are validated and atomic. Core journeys support keyboard use and provide accessible error and loading states. Notification retries preserve a single observable effect.
+
+## Open Source & Community
+
+- **License:** MIT (to be added in `LICENSE` for the `v1.0.0` release).
+- **Contributing:** Contribution guidelines (`CONTRIBUTING.md`), code of conduct (`CODE_OF_CONDUCT.md`), and issue/PR templates are part of the Milestone 3 (`v1.0.0`) open-source release.
+- **Security:** Vulnerability reports are handled via GitHub Private Vulnerability Reporting (Security Advisories); see [docs/SECURITY.md](docs/SECURITY.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for architecture security controls.
 
 ## Repository & Documentation Guide
 
@@ -40,13 +70,8 @@ A member can act only within an authorized workspace. Approval transitions are v
   - [Testing Strategy](docs/TESTING.md)
 - **Security, Operations & Cloud**
   - [Security Guidelines](docs/SECURITY.md)
+  - [Threat Model (STRIDE)](docs/THREAT_MODEL.md)
   - [Environment Configuration](docs/ENVIRONMENT.md)
   - [Deployment & Rollback](docs/DEPLOYMENT.md)
   - [Observability & SLOs](docs/OBSERVABILITY.md)
   - [Agent Rules](AGENTS.md)
-
-## First implementation milestone
-
-Bootstrap monorepo, strict TypeScript, Compose and CI. Add sessions, membership and core work-item lifecycle.
-
-Companion repository for chapter 1 of *Systems Under Contract*.
