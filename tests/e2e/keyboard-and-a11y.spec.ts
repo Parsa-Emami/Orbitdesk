@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ACME_USERS, loginViaUi } from './helpers.js';
+import { ACME_USERS, createWorkItemViaUi, loginViaUi } from './helpers.js';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -89,6 +89,58 @@ test.describe('Keyboard-Only Navigation & WCAG 2.2 AA Accessibility', () => {
       page.getByText('work_item.status_changed (status: open → in_progress)'),
     ).toBeVisible();
 
+    await expectZeroA11yViolations(page);
+  });
+
+  test('supports keyboard-only Phase 2 panels (Notifications, Comments, Approvals) with zero axe-core AA violations', async ({
+    page,
+  }) => {
+    await loginViaUi(page, ACME_USERS.admin);
+
+    // 1. Notifications dialog: focus trigger, Enter to open, axe scan, Escape closes & restores focus
+    const notifTrigger = page.getByRole('button', {
+      name: /^Notifications(\s+\(\d+ unread\))?$/,
+    });
+    await notifTrigger.focus();
+    await page.keyboard.press('Enter');
+
+    const notifDialog = page.getByRole('dialog', { name: 'Notifications' });
+    await expect(notifDialog).toBeVisible();
+    await expectZeroA11yViolations(page);
+
+    await page.keyboard.press('Escape');
+    await expect(notifDialog).toBeHidden();
+    await expect(notifTrigger).toBeFocused();
+
+    // 2. Fresh Work Item detail: keyboard empty comment validation, valid comment, and axe scan
+    const uniqueTitle = `E2E Phase2 A11y Item ${Date.now()}`;
+    await createWorkItemViaUi(page, {
+      kind: 'request',
+      title: uniqueTitle,
+      description: 'Phase 2 accessibility verification item.',
+    });
+
+    const postCommentBtn = page.getByRole('button', { name: 'Post Comment' });
+    await postCommentBtn.focus();
+    await page.keyboard.press('Enter');
+
+    const commentField = page.getByLabel('Add a comment');
+    await expect(commentField).toHaveAttribute('aria-invalid', 'true');
+    await expect(commentField).toBeFocused();
+
+    await page.keyboard.type('Keyboard accessibility verification comment.');
+    await postCommentBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status')).toContainText('Comment posted.');
+    await expectZeroA11yViolations(page);
+
+    // 3. Keyboard Request Approval -> Approval heading focus & axe scan on in_review state
+    const requestApprovalBtn = page.getByRole('button', { name: 'Request Approval' });
+    await requestApprovalBtn.focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByText('In Review', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Approval', level: 2 })).toBeFocused();
     await expectZeroA11yViolations(page);
   });
 });
