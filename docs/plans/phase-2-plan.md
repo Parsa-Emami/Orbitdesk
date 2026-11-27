@@ -37,7 +37,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 - [x] **Task 1:** Author SQL Migration `0004_outbox_and_notifications.sql` and Kysely Types
 - [x] **Task 2:** Implement Transactional Outbox Repository, `EmailAdapter` Stub, and BullMQ Worker Entrypoint (`apps/api/src/worker.ts`)
 - [x] **Task 3:** Implement Notifications API (`GET`, `POST .../read`, `POST .../read-all`) and Wire Invitation Outbox Event
-- [ ] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
+- [x] **Checkpoint 1:** Transactional Outbox, BullMQ Idempotency & Notifications API
 
 ### Wave 2: Atomic Single-Stage Approvals
 - [x] **Task 4:** Author SQL Migration `0005_approvals.sql` (Partial Unique Index & Composite FKs) and Approval Zod Contracts
@@ -55,7 +55,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ### Wave 4: OpenAPI 3.1 Specification & Scalar Docs UI
 - [x] **Task 11:** Generate OpenAPI 3.1 Document from `packages/contracts` Zod Schemas (`GET /api/openapi.json`)
 - [x] **Task 12:** Mount Scalar Interactive API Reference (`GET /api/docs`) Gated by `ENABLE_API_DOCS` with Scoped CSP
-- [ ] **Checkpoint 4:** Automated OpenAPI 3.1 Contract & Interactive Docs
+- [x] **Checkpoint 4:** Automated OpenAPI 3.1 Contract & Interactive Docs
 
 ### Wave 5: Accessible Phase 2 Web UI (`apps/web`)
 - [x] **Task 13:** Add Debounced Full-Text Search (`?q=`) to Work Items Queue with Screen-Reader Announcements
@@ -256,14 +256,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Create `db/migrations/0006_comments_and_attachments.sql` defining `comments` and `attachment_metadata` tables with composite foreign keys `(workspace_id, work_item_id) REFERENCES work_items(workspace_id, id) ON DELETE CASCADE`, indexes for chronological comment pagination `(workspace_id, work_item_id, created_at ASC, id ASC)` and work-item attachments. Update `apps/api/src/db/types.ts` and add `packages/contracts/src/comments.ts` and `packages/contracts/src/attachments.ts` (enforcing `10 MB` max size and the 7 allowed MIME types).
 
 **Acceptance criteria:**
-- [ ] `0006_comments_and_attachments.sql` migrates cleanly and rejects cross-workspace `(workspace_id, work_item_id)` inserts via composite FK.
-- [ ] `createAttachmentBodySchema` rejects `byteSize > 10_485_760`, `byteSize <= 0`, and disallowed MIME types (e.g., `application/x-msdownload`, `text/html`).
-- [ ] `GET /work-items/:workItemId` contract includes `attachments` (and omits `comments`).
+- [x] `0006_comments_and_attachments.sql` migrates cleanly and rejects cross-workspace `(workspace_id, work_item_id)` inserts via composite FK.
+- [x] `createAttachmentBodySchema` rejects `byteSize > 10_485_760`, `byteSize <= 0`, and disallowed MIME types (e.g., `application/x-msdownload`, `text/html`).
+- [x] `GET /work-items/:workItemId` contract includes `attachments` (and omits `comments`).
 
 **Verification:**
-- [ ] Tests pass: `npm test -- packages/contracts/src/ apps/api/src/db/migrate.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm `packages/contracts/src/index.ts` exports all new comment and attachment schemas.
+- [x] Tests pass: `npm test -- packages/contracts/src/ apps/api/src/db/migrate.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm `packages/contracts/src/index.ts` exports all new comment and attachment schemas.
 
 **Dependencies:** Task 4
 
@@ -283,14 +283,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Implement `POST /api/workspaces/:workspaceId/work-items/:workItemId/comments` (validating non-empty body, inserting `Comment` + `Audit Entry` + `comment.created` outbox event targeting `requester_id` and `assignee_id` deduplicated and excluding comment author in one transaction) and `GET /api/workspaces/:workspaceId/work-items/:workItemId/comments` (cursor-paginated, `limit` `1..100`, default `50`, ordered oldest-first).
 
 **Acceptance criteria:**
-- [ ] `POST .../comments` returns `201` with created comment and atomically writes `Audit Entry` + `outbox_events` (zero outbox rows if author is both requester and sole assignee).
-- [ ] `GET .../comments` returns comments oldest-first with deterministic cursor pagination and strictly rejects cross-workspace access (`403`).
-- [ ] No `PATCH` or `DELETE` comment endpoints exist (append-only in Phase 2).
+- [x] `POST .../comments` returns `201` with created comment and atomically writes `Audit Entry` + `outbox_events` (zero outbox rows if author is both requester and sole assignee).
+- [x] `GET .../comments` returns comments oldest-first with deterministic cursor pagination and strictly rejects cross-workspace access (`403`).
+- [x] No `PATCH` or `DELETE` comment endpoints exist (append-only in Phase 2).
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/comments.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `GET /work-items/:id` does not duplicate comments.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/comments.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `GET /work-items/:id` does not duplicate comments.
 
 **Dependencies:** Task 2, Task 7
 
@@ -308,14 +308,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Define a clean `ObjectStorageAdapter` interface and `LocalDiskStorageAdapter` (writing to `LOCAL_STORAGE_DIR` when `STORAGE_DRIVER=stub`), update `apps/api/src/config/env.ts` with `LOCAL_STORAGE_DIR` and `ENABLE_API_DOCS`, implement `POST /api/workspaces/:workspaceId/work-items/:workItemId/attachments` (persisting `attachment_metadata` + `Audit Entry` and returning `{ attachment, uploadUrl, storageKey }`), mount `PUT /api/storage/stub/:storageKey` (authenticated, `<= 10 MB`, `STORAGE_DRIVER=stub` only, path-traversal safe), and implement workspace-authorized `GET /api/workspaces/:workspaceId/work-items/:workItemId/attachments/:attachmentId/download`.
 
 **Acceptance criteria:**
-- [ ] `POST .../attachments` persists metadata, enforces `10 MB` limit and MIME allowlist, and returns `uploadUrl` + `storageKey`.
-- [ ] Uploading bytes via `PUT /api/storage/stub/:storageKey` and downloading via `GET .../attachments/:attachmentId/download` returns identical bytes with safe `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
-- [ ] Cross-workspace download attempts return `403` and path-traversal `storageKey` inputs are rejected (`400`).
+- [x] `POST .../attachments` persists metadata, enforces `10 MB` limit and MIME allowlist, and returns `uploadUrl` + `storageKey`.
+- [x] Uploading bytes via `PUT /api/storage/stub/:storageKey` and downloading via `GET .../attachments/:attachmentId/download` returns identical bytes with safe `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+- [x] Cross-workspace download attempts return `403` and path-traversal `storageKey` inputs are rejected (`400`).
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/attachments.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `GET /work-items/:id` returns attached `attachments` metadata list.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/attachments.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `GET /work-items/:id` returns attached `attachments` metadata list.
 
 **Dependencies:** Task 7
 
@@ -336,14 +336,14 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Description:** Extend `GET /api/workspaces/:workspaceId/work-items` repository query in `apps/api/src/modules/work-items/work-items.repo.ts` to support the `q` query parameter using `search_vector @@ websearch_to_tsquery('english', $q)` combined with `workspace_id = $workspaceId`, ordering matches by `ts_rank(search_vector, websearch_to_tsquery('english', $q)) DESC, updated_at DESC` while preserving existing `kind`, `status`, `assigneeId`, `requesterId`, and cursor pagination filters.
 
 **Acceptance criteria:**
-- [ ] Searching `?q="staging rds" -cancelled` matches relevant items in the active workspace without SQL errors on punctuation/quotes.
-- [ ] Search queries **never** return items belonging to another workspace, even when titles/descriptions match identically.
-- [ ] Blank/whitespace-only `q` falls back cleanly to standard `updated_at DESC` ordering.
+- [x] Searching `?q="staging rds" -cancelled` matches relevant items in the active workspace without SQL errors on punctuation/quotes.
+- [x] Search queries **never** return items belonging to another workspace, even when titles/descriptions match identically.
+- [x] Blank/whitespace-only `q` falls back cleanly to standard `updated_at DESC` ordering.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/search.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Run `EXPLAIN` locally to confirm `work_items_search_vector_gin_idx` is usable.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/search.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Run `EXPLAIN` locally to confirm `work_items_search_vector_gin_idx` is usable.
 
 **Dependencies:** None (uses existing `search_vector` from `0003_work_items.sql`)
 
@@ -357,8 +357,8 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 ---
 
 ## Checkpoint 3: After Tasks 7–10
-- [ ] Comments, Attachments (metadata + local disk upload/download), and Workspace-Scoped Full-Text Search pass all integration tests
-- [ ] `npm test`, `npm run lint`, `npm run typecheck` pass
+- [x] Comments, Attachments (metadata + local disk upload/download), and Workspace-Scoped Full-Text Search pass all integration tests
+- [x] `npm test`, `npm run lint`, `npm run typecheck` pass
 
 ---
 
@@ -607,7 +607,7 @@ Phase 2 (Days 31–60) builds on the Phase 1 foundation to deliver Orbitdesk's f
 **Acceptance criteria:**
 - [x] `tests/load/baseline.js` runs against local Docker Compose stack via `npm run test:load` (`k6 run tests/load/baseline.js`) and enforces `p(95) < 250ms` and `< 0.5%` error rate thresholds.
 - [x] `.github/workflows/ci.yml` runs `lint`, `typecheck`, `db:migrate`, `npm test`, `npm run test:security` (`REQUIRE_SECURITY_INFRA: 'true'`), `npm run build`, and `npm run test:e2e`.
-- [ ] `docs/TESTING.md` and `docs/CHANGELOG.md` reflect the completed Milestone 2 verification commands and release evidence template.
+- [x] `docs/TESTING.md` and `docs/CHANGELOG.md` reflect the completed Milestone 2 verification commands and release evidence template.
 
 **Verification:**
 - [x] Checks pass: `npm run lint && npm run typecheck && npm run test:security && npm run build`
