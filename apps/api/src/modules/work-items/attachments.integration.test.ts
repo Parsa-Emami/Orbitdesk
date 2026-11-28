@@ -14,7 +14,8 @@ import {
   workItemDetailSuccessEnvelopeSchema,
 } from '@orbitdesk/contracts';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { S3Client } from '@aws-sdk/client-s3';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z, ZodError } from 'zod';
 import { createApp } from '../../app.js';
 import { parseEnv } from '../../config/env.js';
@@ -31,7 +32,7 @@ import { createApprovalsService } from './approvals.service.js';
 import { createAttachmentsService } from './attachments.service.js';
 import { createCommentsService } from './comments.service.js';
 import {
-  createUnsupportedS3StorageAdapter,
+  S3ObjectStorageAdapter,
   InvalidStorageKeyError,
   LocalDiskStorageAdapter,
 } from './storage-adapter.js';
@@ -132,7 +133,14 @@ describe('attachments API, local disk storage adapter, and security boundaries i
     const storageAdapter =
       storageDriver === 'stub'
         ? new LocalDiskStorageAdapter(storageDir)
-        : createUnsupportedS3StorageAdapter();
+        : new S3ObjectStorageAdapter({
+            S3_BUCKET_NAME: 'attachments',
+            S3_REGION: 'us-east-1',
+            S3_ENDPOINT: 'http://localhost:19000',
+            S3_FORCE_PATH_STYLE: true,
+            S3_ACCESS_KEY_ID: 'synthetic-key',
+            S3_SECRET_ACCESS_KEY: 'synthetic-secret',
+          });
     const attachmentsService = createAttachmentsService({
       db: dbClient.db,
       storageAdapter,
@@ -255,6 +263,52 @@ describe('attachments API, local disk storage adapter, and security boundaries i
   afterAll(async () => {
     await rm(storageDir, { recursive: true, force: true });
     await dbClient.close();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('registers S3 upload targets and protects downloads before accessing the object store', async () => {
+    const app = buildTestApp({ storageDriver: 's3' });
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `att-s3-${suffix}@example.com`, 'S3 Owner');
+    const outsider = await registerUser(
+      app,
+      `att-s3-other-${suffix}@example.com`,
+      'Other Workspace Owner',
+    );
+    const workspaceId = await createWorkspace(
+      app,
+      owner.cookie,
+      `att-s3-${suffix}`,
+      'S3 Workspace',
+    );
+    await createWorkspace(app, outsider.cookie, `att-s3-other-${suffix}`, 'Other Workspace');
+    const workItemId = await createWorkItem(app, owner.cookie, workspaceId, 'S3 attachment');
+    const response = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items/${workItemId}/attachments`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ fileName: 'hello.txt', mimeType: 'text/plain', byteSize: 5 });
+    expect(response.status).toBe(201);
+    const registered = createAttachmentSuccessEnvelopeSchema.parse(response.body).data;
+    expect(new URL(registered.uploadUrl).pathname).toBe(`/attachments/${registered.storageKey}`);
+    const download = `/api/workspaces/${workspaceId}/work-items/${workItemId}/attachments/${registered.attachment.id}/download`;
+    const send = vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({
+      Body: { transformToByteArray: async () => Buffer.from('hello') },
+    }));
+    expect((await request(app).get(download)).status).toBe(401);
+    expect((await request(app).get(download).set('Cookie', outsider.cookie)).status).toBe(403);
+    expect(send).not.toHaveBeenCalled();
+    const success = await request(app).get(download).set('Cookie', owner.cookie);
+    expect(success.status).toBe(200);
+    expect(success.text).toBe('hello');
+    expect(success.headers['content-disposition']).toContain('attachment;');
+    send.mockRejectedValueOnce({ name: 'NoSuchKey' });
+    expect((await request(app).get(download).set('Cookie', owner.cookie)).status).toBe(404);
+    send.mockRejectedValueOnce(new Error('synthetic-private-provider-error'));
+    const unavailable = await request(app).get(download).set('Cookie', owner.cookie);
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.text).not.toContain('synthetic-private-provider-error');
   });
 
   it('registers, uploads binary and JSON payloads, downloads with safe headers, and populates work item detail', async () => {

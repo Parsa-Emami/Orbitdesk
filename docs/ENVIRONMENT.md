@@ -32,6 +32,7 @@
 - `S3_FORCE_PATH_STYLE=` — Use path-style S3 URLs (`true` for MinIO/LocalStack, `false` default for AWS S3).
 - `S3_ACCESS_KEY_ID=` — Optional static access key for S3-compatible endpoints (omit on AWS ECS Fargate where IAM task roles provide credentials).
 - `S3_SECRET_ACCESS_KEY=` — Optional static secret key for S3-compatible endpoints (omit on AWS ECS Fargate where IAM task roles provide credentials).
+- In S3 mode, configure both static credential fields or omit both to use the AWS default credential chain. `S3_ENDPOINT` must be reachable from both the API and uploading browsers because it appears in presigned URLs. The S3 adapter is selected by `STORAGE_DRIVER=s3`; the local stub upload route is available only in `stub` mode.
 - `OTEL_SERVICE_NAME=` — OpenTelemetry service identifier (`orbitdesk-api`, `orbitdesk-worker`, `orbitdesk-web`).
 - `OTEL_EXPORTER_OTLP_ENDPOINT=` — Optional OTLP/HTTP collector endpoint (e.g., `http://localhost:4318` when running the local `grafana/otel-lgtm` Docker Compose `otel` profile, or a deployer-configured cloud OTLP backend). When unset or empty, OpenTelemetry tracing/metrics export is gracefully disabled (no-op) so local dev, unit tests, and CI run cleanly without a collector.
 - `LOG_LEVEL=` — Structured JSON logger level (`debug` | `info` | `warn` | `error`, default `info`).

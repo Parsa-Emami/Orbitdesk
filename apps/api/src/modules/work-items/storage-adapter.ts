@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
-import { MAX_ATTACHMENT_BYTES } from '@orbitdesk/contracts';
+import { attachmentMimeTypeSchema, MAX_ATTACHMENT_BYTES } from '@orbitdesk/contracts';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { ApiEnv } from '../../config/env.js';
 import { AppError } from '../../lib/errors.js';
 
 export interface CreateUploadTargetInput {
@@ -136,27 +144,130 @@ export class LocalDiskStorageAdapter implements ObjectStorageAdapter {
   }
 }
 
-export function createUnsupportedS3StorageAdapter(): ObjectStorageAdapter {
-  const fail = (): never => {
-    throw new AppError({
-      code: 'DEPENDENCY_UNAVAILABLE',
-      detail: 'S3 storage adapter is not configured.',
-    });
-  };
+type S3StorageEnv = Pick<
+  ApiEnv,
+  | 'S3_BUCKET_NAME'
+  | 'S3_REGION'
+  | 'S3_ENDPOINT'
+  | 'S3_FORCE_PATH_STYLE'
+  | 'S3_ACCESS_KEY_ID'
+  | 'S3_SECRET_ACCESS_KEY'
+>;
 
-  return {
-    driver: 's3',
-    async createUploadTarget() {
-      return fail();
-    },
-    async putObject() {
-      return fail();
-    },
-    async getObject() {
-      return fail();
-    },
-    async deleteObject() {
-      return fail();
-    },
-  };
+function storageUnavailableError(): AppError {
+  return new AppError({ code: 'DEPENDENCY_UNAVAILABLE', detail: 'Object storage is unavailable.' });
+}
+
+export class S3ObjectStorageAdapter implements ObjectStorageAdapter {
+  readonly driver = 's3' as const;
+  private readonly client: S3Client;
+  private readonly bucket: string;
+
+  constructor(env: S3StorageEnv) {
+    if (!env.S3_BUCKET_NAME) throw new Error('S3_BUCKET_NAME is required for s3 storage');
+    if ((env.S3_ACCESS_KEY_ID === undefined) !== (env.S3_SECRET_ACCESS_KEY === undefined)) {
+      throw new Error('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be configured together');
+    }
+    this.bucket = env.S3_BUCKET_NAME;
+    this.client = new S3Client({
+      region: env.S3_REGION,
+      ...(env.S3_ENDPOINT === undefined ? {} : { endpoint: env.S3_ENDPOINT }),
+      forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      // Browser PUTs have no SDK-generated checksum header or request body at signing time.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      ...(env.S3_ACCESS_KEY_ID !== undefined && env.S3_SECRET_ACCESS_KEY !== undefined
+        ? {
+            credentials: {
+              accessKeyId: env.S3_ACCESS_KEY_ID,
+              secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+            },
+          }
+        : {}),
+    });
+  }
+
+  async createUploadTarget(
+    storageKey: string,
+    input: CreateUploadTargetInput,
+  ): Promise<UploadTarget> {
+    assertValidStorageKey(storageKey);
+    if (
+      !attachmentMimeTypeSchema.safeParse(input.mimeType).success ||
+      !Number.isInteger(input.byteSize) ||
+      input.byteSize < 1 ||
+      input.byteSize > MAX_ATTACHMENT_BYTES
+    ) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        detail: 'Invalid attachment MIME type or byte size.',
+      });
+    }
+    try {
+      const uploadUrl = await getSignedUrl(
+        this.client,
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: storageKey,
+          ContentType: input.mimeType,
+          ContentLength: input.byteSize,
+        }),
+        { expiresIn: 300, signableHeaders: new Set(['content-type', 'content-length']) },
+      );
+      return { uploadUrl, storageKey };
+    } catch {
+      throw storageUnavailableError();
+    }
+  }
+
+  async putObject(storageKey: string, data: Buffer): Promise<void> {
+    assertValidStorageKey(storageKey);
+    if (data.length === 0 || data.length > MAX_ATTACHMENT_BYTES) {
+      throw new AppError({ code: 'VALIDATION_ERROR', detail: 'Invalid attachment byte size.' });
+    }
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: storageKey,
+          Body: data,
+          ContentLength: data.length,
+        }),
+      );
+    } catch {
+      throw storageUnavailableError();
+    }
+  }
+
+  async getObject(storageKey: string): Promise<Buffer | null> {
+    assertValidStorageKey(storageKey);
+    try {
+      const response = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: storageKey }),
+      );
+      if (response.Body === undefined) throw storageUnavailableError();
+      return Buffer.from(await response.Body.transformToByteArray());
+    } catch (err) {
+      if (typeof err === 'object' && err !== null) {
+        if ('name' in err && err.name === 'NoSuchKey') return null;
+        if (
+          '$metadata' in err &&
+          typeof err.$metadata === 'object' &&
+          err.$metadata !== null &&
+          'httpStatusCode' in err.$metadata &&
+          err.$metadata.httpStatusCode === 404
+        )
+          return null;
+      }
+      throw storageUnavailableError();
+    }
+  }
+
+  async deleteObject(storageKey: string): Promise<void> {
+    assertValidStorageKey(storageKey);
+    try {
+      await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }));
+    } catch {
+      throw storageUnavailableError();
+    }
+  }
 }

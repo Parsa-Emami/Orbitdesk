@@ -27,7 +27,7 @@ import { createApprovalsService } from './modules/work-items/approvals.service.j
 import { createAttachmentsService } from './modules/work-items/attachments.service.js';
 import { createCommentsService } from './modules/work-items/comments.service.js';
 import {
-  createUnsupportedS3StorageAdapter,
+  S3ObjectStorageAdapter,
   LocalDiskStorageAdapter,
 } from './modules/work-items/storage-adapter.js';
 import {
@@ -71,7 +71,7 @@ const commentsService = createCommentsService({
 const storageAdapter =
   env.STORAGE_DRIVER === 'stub'
     ? new LocalDiskStorageAdapter(env.LOCAL_STORAGE_DIR)
-    : createUnsupportedS3StorageAdapter();
+    : new S3ObjectStorageAdapter(env);
 const attachmentsService = createAttachmentsService({
   db: dbClient.db,
   storageAdapter,

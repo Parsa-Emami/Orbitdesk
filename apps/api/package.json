@@ -12,7 +12,9 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1179.0",
     "@aws-sdk/client-ses": "^3.1179.0",
+    "@aws-sdk/s3-request-presigner": "^3.1179.0",
     "@orbitdesk/contracts": "*",
     "@scalar/express-api-reference": "^0.10.42",
     "bullmq": "^6.7.10",

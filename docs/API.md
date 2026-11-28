@@ -211,6 +211,7 @@
 - **Request:** `{ "fileName": "estimate.pdf", "mimeType": "application/pdf", "byteSize": 184320 }`
 - **Validation:** Enforces max file size `10 MB` (`10485760` bytes) and allowed MIME types (`application/pdf`, `image/png`, `image/jpeg`, `image/webp`, `text/plain`, `text/csv`, `application/json`).
 - **Response (`201`):** Persists `Attachment Metadata` and returns presigned upload contract (`uploadUrl`, `storageKey`) via `ObjectStorageAdapter`.
+- **S3 uploads:** The returned PUT URL expires after 5 minutes and signs the exact declared `Content-Type` and byte length. Upload the file directly with that MIME type; the browser supplies `Content-Length` from the file body. Cross-origin uploads do not include application cookies. Configure the bucket's CORS policy to allow PUT and `Content-Type` from the exact web application origin; do not use a wildcard origin. Presigned URLs are temporary bearer capabilities and must not be logged or shared. Downloads remain behind the authenticated Workspace API below.
 
 #### `PUT /api/storage/stub/:storageKey` (Dev/Test Local Stub Only)
 - **Authentication:** Authenticated Session (mounted only when `STORAGE_DRIVER=stub`)

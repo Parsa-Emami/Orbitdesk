@@ -36,9 +36,9 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 ## Task List Summary
 
 ### Wave 1: Production Config, S3/SES/SMTP Adapters & Local Profiles
-- [ ] **Task 1:** Expand Zod Environment Schema (`apps/api/src/config/env.ts`) for S3, SES, SMTP & Opt-In OTel
-- [ ] **Task 2:** Implement S3-Compatible `ObjectStorageAdapter` (`S3ObjectStorageAdapter`) with Presigned Upload & Download
-- [ ] **Task 3:** Implement AWS SES & Generic SMTP `EmailAdapter` Implementations and Wire in Worker
+- [x] **Task 1:** Expand Zod Environment Schema (`apps/api/src/config/env.ts`) for S3, SES, SMTP & Opt-In OTel
+- [x] **Task 2:** Implement S3-Compatible `ObjectStorageAdapter` (`S3ObjectStorageAdapter`) with Presigned Upload & Download
+- [x] **Task 3:** Implement AWS SES & Generic SMTP `EmailAdapter` Implementations and Wire in Worker
 - [ ] **Task 4:** Add Optional Local Docker Compose Verification Profiles (`otel`, `storage`, `mail`)
 - [ ] **Checkpoint 1:** Production Adapters, Config Validation & Optional Local Compose Profiles
 
@@ -81,14 +81,14 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 **Description:** Extend `apiEnvSchema` in `apps/api/src/config/env.ts` to validate all Milestone 3 configuration variables documented in `docs/ENVIRONMENT.md`: `EMAIL_TRANSPORT` (`stub` | `ses` | `smtp`, default `stub`), `SES_FROM_EMAIL`, `SMTP_HOST`, `SMTP_PORT` (default `587`), `SMTP_SECURE` (default `false`), `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `S3_BUCKET_NAME`, `S3_REGION` (default `us-east-1`), `S3_ENDPOINT` (optional URL), `S3_FORCE_PATH_STYLE` (default `false`), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and optional `OTEL_EXPORTER_OTLP_ENDPOINT` (treating empty string as `undefined` for graceful no-op). Add `superRefine` cross-field guards so invalid driver/transport combinations fail fast at startup.
 
 **Acceptance criteria:**
-- [ ] `STORAGE_DRIVER=s3` fails fast if `S3_BUCKET_NAME` is missing; `STORAGE_DRIVER=stub` passes without any `S3_*` variables.
-- [ ] `EMAIL_TRANSPORT=ses` requires `SES_FROM_EMAIL`; `EMAIL_TRANSPORT=smtp` requires `SMTP_HOST` and `SMTP_FROM`; `EMAIL_TRANSPORT=stub` passes with minimal local defaults.
-- [ ] Blank or unset `OTEL_EXPORTER_OTLP_ENDPOINT` parses cleanly to `undefined`; invalid URL strings fail fast with a clear Zod error.
+- [x] `STORAGE_DRIVER=s3` fails fast if `S3_BUCKET_NAME` is missing; `STORAGE_DRIVER=stub` passes without any `S3_*` variables.
+- [x] `EMAIL_TRANSPORT=ses` requires `SES_FROM_EMAIL`; `EMAIL_TRANSPORT=smtp` requires `SMTP_HOST` and `SMTP_FROM`; `EMAIL_TRANSPORT=stub` passes with minimal local defaults.
+- [x] Blank or unset `OTEL_EXPORTER_OTLP_ENDPOINT` parses cleanly to `undefined`; invalid URL strings fail fast with a clear Zod error.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/config/env.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Verify `parseEnv` accepts `.env.example` defaults with zero errors.
+- [x] Tests pass: `npm test -- apps/api/src/config/env.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Verify `parseEnv` accepts `.env.example` defaults with zero errors.
 
 **Dependencies:** None
 
@@ -105,14 +105,14 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 **Description:** Install `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` in `apps/api`. Implement `S3ObjectStorageAdapter` inside `apps/api/src/modules/work-items/storage-adapter.ts` supporting both native AWS S3 (default credential chain / ECS IAM task roles) and custom S3-compatible endpoints (`S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`, optional static keys for MinIO/R2). `createUploadTarget` generates a short-lived presigned `PUT` URL bound to `ContentType` and `ContentLength` (`<= 10 MB`); `getObject` streams bytes (returning `null` on `NoSuchKey`/`404`), and `putObject`/`deleteObject` execute validated S3 commands. Wire `S3ObjectStorageAdapter` in `apps/api/src/server.ts` when `env.STORAGE_DRIVER === 's3'`.
 
 **Acceptance criteria:**
-- [ ] `S3ObjectStorageAdapter.createUploadTarget()` validates `storageKey` (path-traversal safe) and returns a presigned `PUT` URL honoring `S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` when configured.
-- [ ] `getObject()` returns a `Buffer` for existing objects and `null` for `NoSuchKey` / `404` without leaking raw AWS SDK errors.
-- [ ] `server.ts` constructs `S3ObjectStorageAdapter` when `STORAGE_DRIVER=s3` and keeps `PUT /api/storage/stub/:storageKey` unmounted in S3 mode.
+- [x] `S3ObjectStorageAdapter.createUploadTarget()` validates `storageKey` (path-traversal safe) and returns a presigned `PUT` URL honoring `S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` when configured.
+- [x] `getObject()` returns a `Buffer` for existing objects and `null` for `NoSuchKey` / `404` without leaking raw AWS SDK errors.
+- [x] `server.ts` constructs `S3ObjectStorageAdapter` when `STORAGE_DRIVER=s3` and keeps `PUT /api/storage/stub/:storageKey` unmounted in S3 mode.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/work-items/storage-adapter.test.ts apps/api/src/modules/work-items/attachments.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Inspect presigned URL generated for a mock `S3_ENDPOINT=http://localhost:9000` + `S3_FORCE_PATH_STYLE=true` configuration.
+- [x] Tests pass: `npm test -- apps/api/src/modules/work-items/storage-adapter.test.ts apps/api/src/modules/work-items/attachments.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Inspect presigned URL generated for a mock `S3_ENDPOINT=http://localhost:9000` + `S3_FORCE_PATH_STYLE=true` configuration.
 
 **Dependencies:** Task 1
 
@@ -131,14 +131,14 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 **Description:** Install `@aws-sdk/client-ses` and `nodemailer` (plus `@types/nodemailer`) in `apps/api`. Extend `apps/api/src/modules/notifications/email-adapter.ts` with `createSesEmailAdapter` (sending via `SendEmailCommand` with `SES_FROM_EMAIL` and `S3_REGION`), `createSmtpEmailAdapter` (using `nodemailer.createTransport` with `SMTP_*` settings), and a factory `createEmailAdapterFromEnv(env, logger)` selecting `stub` | `ses` | `smtp`. Wire the factory into `apps/api/src/worker.ts` (preserving `overrides.emailAdapter` for deterministic tests).
 
 **Acceptance criteria:**
-- [ ] `createSesEmailAdapter` sends `Source`, `Destination.ToAddresses`, `Message.Subject`, and `Text`/`Html` bodies and returns the SES `MessageId`.
-- [ ] `createSmtpEmailAdapter` dispatches via `nodemailer` with configured host/port/secure/auth/from and never logs `SMTP_PASS`.
-- [ ] `startWorkerRuntime()` selects the adapter from validated env when no override is supplied and preserves existing stub behavior in tests.
+- [x] `createSesEmailAdapter` sends `Source`, `Destination.ToAddresses`, `Message.Subject`, and `Text`/`Html` bodies and returns the SES `MessageId`.
+- [x] `createSmtpEmailAdapter` dispatches via `nodemailer` with configured host/port/secure/auth/from and never logs `SMTP_PASS`.
+- [x] `startWorkerRuntime()` selects the adapter from validated env when no override is supplied and preserves existing stub behavior in tests.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/modules/notifications/email-adapter.test.ts apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Confirm `REDACT_PATHS` in `apps/api/src/lib/logger.ts` covers SMTP/S3 secret keys if passed in error metadata.
+- [x] Tests pass: `npm test -- apps/api/src/modules/notifications/email-adapter.test.ts apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
+- [x] Manual check: Confirm `REDACT_PATHS` in `apps/api/src/lib/logger.ts` covers SMTP/S3 secret keys if passed in error metadata.
 
 **Dependencies:** Task 1
 

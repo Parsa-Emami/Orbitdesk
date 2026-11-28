@@ -524,7 +524,7 @@ export async function uploadAttachmentObject(
   const fetchFn = fetchImpl ?? globalThis.fetch;
   const response = await fetchFn(uploadUrl, {
     method: 'PUT',
-    credentials: 'include',
+    credentials: 'same-origin',
     headers: { 'Content-Type': file.type },
     body: file,
   });
