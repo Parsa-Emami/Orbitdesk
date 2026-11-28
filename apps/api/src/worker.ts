@@ -4,7 +4,7 @@ import { loadEnv } from './config/env.js';
 import { createDbClient, type DbClient } from './db/client.js';
 import { createLogger } from './lib/logger.js';
 import {
-  createStubEmailAdapter,
+  createEmailAdapterFromEnv,
   type EmailAdapter,
 } from './modules/notifications/email-adapter.js';
 import {
@@ -31,7 +31,10 @@ export interface WorkerRuntime {
 }
 
 export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}): WorkerRuntime {
-  const needsEnv = overrides.databaseUrl === undefined || overrides.redisUrl === undefined;
+  const needsEnv =
+    overrides.databaseUrl === undefined ||
+    overrides.redisUrl === undefined ||
+    overrides.emailAdapter === undefined;
   const env = needsEnv ? loadEnv() : undefined;
 
   const databaseUrl = overrides.databaseUrl ?? env?.DATABASE_URL;
@@ -48,8 +51,11 @@ export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}):
       service: `${env?.OTEL_SERVICE_NAME ?? 'orbitdesk-api'}-worker`,
     });
 
+  const emailAdapter = overrides.emailAdapter ?? (env && createEmailAdapterFromEnv(env, logger));
+  if (emailAdapter === undefined) {
+    throw new Error('Email adapter is required to start the notification worker.');
+  }
   const dbClient = createDbClient(databaseUrl);
-  const emailAdapter = overrides.emailAdapter ?? createStubEmailAdapter({ logger });
   const notificationWorker = createNotificationWorker({
     db: dbClient.db,
     redisUrl,

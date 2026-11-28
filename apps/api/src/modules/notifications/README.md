@@ -12,7 +12,9 @@ Every query filters by both `workspace_id` and `recipient_user_id`; notification
 
 ## Outbox and delivery
 
-Domain mutations write `outbox_events` inside the same PostgreSQL transaction, using deterministic idempotency keys. The worker relays due events to BullMQ, persists in-app notifications with `ON CONFLICT (idempotency_key) DO NOTHING`, and sends one email per event through the pluggable `EmailAdapter`.
+Domain mutations write `outbox_events` inside the same PostgreSQL transaction, using deterministic idempotency keys. The worker relays due events to BullMQ, persists in-app notifications with `ON CONFLICT (idempotency_key) DO NOTHING`, and sends email through the pluggable `EmailAdapter`. Database deduplication suppresses completed deliveries, but a crash after provider acceptance and before the database commit can result in a repeated external email.
+
+`EMAIL_TRANSPORT` selects the dev/test `stub`, AWS SES, or generic SMTP adapter at worker startup. SES uses `SES_FROM_EMAIL`, `S3_REGION`, and the default AWS credential chain; SMTP uses `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM`, and optional authentication. Provider failures become fixed transport-specific errors before retries persist or log them; provider error details and SMTP debug logging are not emitted.
 
 `invitation.created` is email-only: it writes an `invitation.created` outbox event without a raw invitation token and never creates an in-app notification row.
 
@@ -22,4 +24,4 @@ Domain mutations write `outbox_events` inside the same PostgreSQL transaction, u
 - `notifications.routes.ts` — authenticated workspace routes.
 - `outbox.repo.ts` — transactional outbox persistence and event formatting.
 - `notification-worker.ts` — BullMQ relay/consumer with retry and graceful shutdown.
-- `email-adapter.ts` — `EmailAdapter` interface and deterministic dev/test stub.
+- `email-adapter.ts` — `EmailAdapter` interface, dev/test stub, SES/SMTP implementations, and environment factory.

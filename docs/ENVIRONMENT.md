@@ -15,7 +15,7 @@
 - `SESSION_COOKIE_NAME=` — Name of the opaque session cookie (default `orbitdesk_session`; `__Host-orbitdesk_session` over HTTPS in staging/prod).
 - `SESSION_COOKIE_SECRET=` — 32+ byte secret used for cookie signing/HMAC alongside SHA-256 token hashing.
 - `SESSION_TTL_HOURS=` — Session expiration window in hours (default `168` / 7 days).
-- `EMAIL_TRANSPORT=` — Outbound notification email adapter (`stub` in dev/test; `ses` for AWS SES; `smtp` for self-hosted/generic SMTP servers such as Mailpit locally). *(Milestone 3 wires `ses` and `smtp` in `apps/api/src/config/env.ts`.)*
+- `EMAIL_TRANSPORT=` — Outbound notification email adapter (`stub` by default; `ses` for AWS SES; `smtp` for self-hosted/generic SMTP servers such as Mailpit locally). The worker selects the transport from validated environment settings at startup. SES uses the default AWS credential chain (including ECS task roles), independent of S3-compatible static keys and endpoint settings.
 - `SES_FROM_EMAIL=` — Verified sender address when `EMAIL_TRANSPORT=ses` (e.g., `noreply@example.com`, configured per deployment).
 - `SMTP_HOST=` — SMTP server hostname when `EMAIL_TRANSPORT=smtp` (e.g., `localhost` for local Mailpit profile).
 - `SMTP_PORT=` — SMTP server port when `EMAIL_TRANSPORT=smtp` (default `587`; `1025` for local Mailpit).
@@ -37,6 +37,7 @@
 - `LOG_LEVEL=` — Structured JSON logger level (`debug` | `info` | `warn` | `error`, default `info`).
 
 ## Configuration Rules
+- `STORAGE_DRIVER=s3` requires `S3_BUCKET_NAME`; `EMAIL_TRANSPORT=ses` requires `SES_FROM_EMAIL`; `EMAIL_TRANSPORT=smtp` requires both `SMTP_HOST` and `SMTP_FROM`. Optional blank strings normalize to unset; configured sender addresses and endpoint URLs must be valid. SMTP ports must be integers from `1` through `65535`.
 - Validate all environment variables at process startup using a strict Zod schema in `packages/config` / `apps/api`; fail fast on missing or invalid variables.
 - Never commit `.env` files or real secrets to Git (maintain a committed `.env.example` with safe local defaults).
 - Never expose private variables (`DATABASE_URL`, `REDIS_URL`, `SESSION_COOKIE_SECRET`, AWS credentials) to client-side code or `NEXT_PUBLIC_*` variables.

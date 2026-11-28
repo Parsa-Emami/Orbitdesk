@@ -19,6 +19,17 @@ const REDACT_PATHS = [
   'sessionToken',
   'invitationToken',
   'inviteUrl',
+  ...[
+    'SMTP_USER',
+    'SMTP_PASS',
+    'S3_ACCESS_KEY_ID',
+    'S3_SECRET_ACCESS_KEY',
+    'SESSION_COOKIE_SECRET',
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'AWS_SESSION_TOKEN',
+  ].flatMap((key) => [key, `env.${key}`, `config.${key}`, `err.${key}`]),
+  ...['auth', 'config.auth', 'err.auth'].flatMap((prefix) => [`${prefix}.user`, `${prefix}.pass`]),
 ];
 
 export function sanitizeRequestPath(rawPath: string): string {
