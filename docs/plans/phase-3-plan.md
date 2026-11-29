@@ -50,8 +50,8 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 
 ### Wave 3: Multi-Stage Containerization & Self-Hosted Production Compose
 - [x] **Task 8:** Author Multi-Stage Production Dockerfiles (`api.Dockerfile`, `web.Dockerfile`) and `.dockerignore`
-- [ ] **Task 9:** Author Self-Hosted Production Stack (`infra/docker/docker-compose.prod.yml`)
-- [ ] **Checkpoint 3:** Immutable Container Builds & Fresh Self-Hosted Stack Verification
+- [x] **Task 9:** Author Self-Hosted Production Stack (`infra/docker/docker-compose.prod.yml`)
+- [x] **Checkpoint 3:** Immutable Container Builds & Fresh Self-Hosted Stack Verification
 
 ### Wave 4: Modular AWS ECS Fargate Terraform Blueprint
 - [ ] **Task 10:** Build Terraform Network & Data Modules (`network`, `rds`, `redis`)
@@ -311,14 +311,14 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 **Description:** Create `infra/docker/docker-compose.prod.yml` orchestrating the complete self-hostable Orbitdesk stack: `postgres` (16-alpine with persistent volume & healthcheck), `redis` (7-alpine with persistent volume & healthcheck), one-shot `migrate` service (`orbitdesk-api:${ORBITDESK_IMAGE_TAG:-local}` running `db:migrate`), `api` (`depends_on: migrate` `service_completed_successfully`), `worker`, and `web` (`INTERNAL_API_ORIGIN=http://api:4000` preserving ADR-0003 same-origin `/api/*` proxy behind port `3000`), plus optional `otel` (`grafana/otel-lgtm`) and `storage` (MinIO) profiles. Update `infra/docker/README.md` with self-hosting instructions and TLS reverse proxy notes (Caddy/Nginx/Traefik).
 
 **Acceptance criteria:**
-- [ ] `docker compose -f infra/docker/docker-compose.prod.yml config --quiet` validates cleanly with configurable `ORBITDESK_IMAGE_TAG` for immutable SHA deploys/rollbacks.
-- [ ] Starting the stack from empty volumes runs `migrate` to completion, boots `api`, `worker`, and `web`, and returns `200 OK` on `http://localhost:3000/api/health/ready`.
-- [ ] `SESSION_COOKIE_SECRET` and `POSTGRES_PASSWORD` fail fast via Compose required variable syntax (`${VAR:?...}`) rather than silently using insecure defaults in production.
+- [x] `docker compose -f infra/docker/docker-compose.prod.yml config --quiet` validates cleanly with configurable `ORBITDESK_IMAGE_TAG` for immutable SHA deploys/rollbacks.
+- [x] Starting the stack from empty volumes runs `migrate` to completion, boots `api`, `worker`, and `web`, and returns `200 OK` on `http://localhost:3000/api/health/ready`.
+- [x] `SESSION_COOKIE_SECRET` and `POSTGRES_PASSWORD` fail fast via Compose required variable syntax (`${VAR:?...}`) rather than silently using insecure defaults in production.
 
 **Verification:**
-- [ ] Config check: `docker compose -f infra/docker/docker-compose.prod.yml config --quiet`
-- [ ] Lint succeeds: `npm run lint`
-- [ ] Manual check: Boot `docker-compose.prod.yml` locally and verify `GET http://localhost:3000/api/health/ready` returns `{ data: { status: "ok", postgres: "up", redis: "up" } }`.
+- [x] Config check: `docker compose -f infra/docker/docker-compose.prod.yml config --quiet`
+- [x] Lint succeeds: `npm run lint`
+- [x] Manual check: Boot `docker-compose.prod.yml` locally and verify `GET http://localhost:3000/api/health/ready` returns `{ data: { status: "ok", postgres: "up", redis: "up" } }`.
 
 **Dependencies:** Task 8
 
@@ -331,8 +331,8 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 ---
 
 ## Checkpoint 3: After Tasks 8–9
-- [ ] Both multi-stage Docker images build cleanly and run as non-root
-- [ ] Fresh `infra/docker/docker-compose.prod.yml` startup runs migrations, passes `/api/health/ready` via `web` same-origin proxy, and processes a test workflow with `worker` active
+- [x] Both multi-stage Docker images build cleanly and run as non-root
+- [x] Fresh `infra/docker/docker-compose.prod.yml` startup runs migrations, passes `/api/health/ready` via `web` same-origin proxy, and processes a test workflow with `worker` active
 
 ---
 
