@@ -39,14 +39,14 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 - [x] **Task 1:** Expand Zod Environment Schema (`apps/api/src/config/env.ts`) for S3, SES, SMTP & Opt-In OTel
 - [x] **Task 2:** Implement S3-Compatible `ObjectStorageAdapter` (`S3ObjectStorageAdapter`) with Presigned Upload & Download
 - [x] **Task 3:** Implement AWS SES & Generic SMTP `EmailAdapter` Implementations and Wire in Worker
-- [ ] **Task 4:** Add Optional Local Docker Compose Verification Profiles (`otel`, `storage`, `mail`)
-- [ ] **Checkpoint 1:** Production Adapters, Config Validation & Optional Local Compose Profiles
+- [x] **Task 4:** Add Optional Local Docker Compose Verification Profiles (`otel`, `storage`, `mail`)
+- [x] **Checkpoint 1:** Production Adapters, Config Validation & Optional Local Compose Profiles
 
 ### Wave 2: OpenTelemetry Instrumentation, Correlated Logs & Invariant Metrics
-- [ ] **Task 5:** Build Opt-In OpenTelemetry SDK Bootstrap & `traceId`/`spanId` Correlated `pino` Logger (`apps/api`)
-- [ ] **Task 6:** Instrument Custom Invariant Metrics (`cross_workspace_denials`, `outbox_pending_age`, `notification_retry`)
-- [ ] **Task 7:** Add Opt-In OpenTelemetry Instrumentation to `apps/web` (`instrumentation.ts`)
-- [ ] **Checkpoint 2:** End-to-End OpenTelemetry Traces, Correlated Logs & Custom Metrics
+- [x] **Task 5:** Build Opt-In OpenTelemetry SDK Bootstrap & `traceId`/`spanId` Correlated `pino` Logger (`apps/api`)
+- [x] **Task 6:** Instrument Custom Invariant Metrics (`cross_workspace_denials`, `outbox_pending_age`, `notification_retry`)
+- [x] **Task 7:** Add Opt-In OpenTelemetry Instrumentation to `apps/web` (`instrumentation.ts`)
+- [x] **Checkpoint 2:** End-to-End OpenTelemetry Traces, Correlated Logs & Custom Metrics
 
 ### Wave 3: Multi-Stage Containerization & Self-Hosted Production Compose
 - [ ] **Task 8:** Author Multi-Stage Production Dockerfiles (`api.Dockerfile`, `web.Dockerfile`) and `.dockerignore`
