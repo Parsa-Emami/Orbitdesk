@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { sql, type Kysely } from 'kysely';
 import type { Logger } from 'pino';
 import type { Database } from '../../db/types.js';
+import { recordNotificationRetry, recordOutboxPendingAgeSeconds } from '../../lib/metrics.js';
 import type { EmailAdapter } from './email-adapter.js';
 import {
   createOutboxRepo,
@@ -11,6 +13,8 @@ import {
   formatInvitationEmail,
   parseOutboxEventEnvelope,
 } from './outbox.repo.js';
+
+const tracer = trace.getTracer('orbitdesk');
 
 export const OUTBOX_QUEUE_NAME = 'orbitdesk-outbox-notifications';
 export const OUTBOX_BACKOFF_TYPE = 'orbitdesk-outbox';
@@ -118,125 +122,158 @@ export function createNotificationWorker(
     outboxEventId: string,
     jobAttemptsExhausted = false,
   ): Promise<void> {
-    const row = await outboxRepo.getById(outboxEventId);
-    if (row === null || row.status === 'delivered') {
-      return;
-    }
+    return tracer.startActiveSpan('outbox.deliver', async (span) => {
+      span.setAttributes({
+        'messaging.system': 'bullmq',
+        'messaging.destination.name': queueName,
+        'orbitdesk.outbox.event_id': outboxEventId,
+      });
 
-    try {
-      const envelope = parseOutboxEventEnvelope(row.eventType, row.payload);
+      try {
+        const row = await outboxRepo.getById(outboxEventId);
+        if (row === null || row.status === 'delivered') {
+          return;
+        }
 
-      if (envelope.eventType === 'invitation.created') {
-        let workspaceName = envelope.payload.workspaceName;
-        if (workspaceName === undefined) {
-          const workspace = await db
-            .selectFrom('workspaces')
-            .select('name')
-            .where('id', '=', row.workspaceId)
+        span.setAttribute('orbitdesk.outbox.event_type', row.eventType);
+
+        try {
+          const envelope = parseOutboxEventEnvelope(row.eventType, row.payload);
+
+          if (envelope.eventType === 'invitation.created') {
+            let workspaceName = envelope.payload.workspaceName;
+            if (workspaceName === undefined) {
+              const workspace = await db
+                .selectFrom('workspaces')
+                .select('name')
+                .where('id', '=', row.workspaceId)
+                .executeTakeFirst();
+              workspaceName = workspace?.name ?? 'Orbitdesk';
+            }
+
+            const email = formatInvitationEmail(envelope.payload, workspaceName);
+            if (row.deliveredAt === null) {
+              await emailAdapter.send({
+                to: envelope.payload.recipientEmail,
+                subject: email.subject,
+                text: email.text,
+                idempotencyKey: row.idempotencyKey,
+                metadata: {
+                  workspaceId: row.workspaceId,
+                  eventType: row.eventType,
+                },
+              });
+            }
+
+            const deliveredAt = new Date();
+            await outboxRepo.markDelivered(row.id, deliveredAt);
+            recordOutboxPendingAgeSeconds(
+              Math.max(0, (deliveredAt.getTime() - row.createdAt.getTime()) / 1000),
+              { phase: 'delivery' },
+            );
+            return;
+          }
+
+          const content = formatInAppNotification(envelope);
+          const recipient = await db
+            .selectFrom('users')
+            .select(['id', 'email', 'display_name'])
+            .where('id', '=', content.recipientUserId)
             .executeTakeFirst();
-          workspaceName = workspace?.name ?? 'Orbitdesk';
-        }
 
-        const email = formatInvitationEmail(envelope.payload, workspaceName);
-        if (row.deliveredAt === null) {
-          await emailAdapter.send({
-            to: envelope.payload.recipientEmail,
-            subject: email.subject,
-            text: email.text,
-            idempotencyKey: row.idempotencyKey,
-            metadata: {
-              workspaceId: row.workspaceId,
-              eventType: row.eventType,
-            },
+          if (recipient === undefined) {
+            await outboxRepo.markDelivered(row.id);
+            return;
+          }
+
+          await db
+            .insertInto('notifications')
+            .values({
+              workspace_id: row.workspaceId,
+              recipient_user_id: content.recipientUserId,
+              work_item_id: content.workItemId,
+              idempotency_key: row.idempotencyKey,
+              type: row.eventType,
+              title: content.title,
+              body: content.body,
+            })
+            .onConflict((oc) => oc.column('idempotency_key').doNothing())
+            .execute();
+
+          const notification = await db
+            .selectFrom('notifications')
+            .select(['id', 'email_delivered_at'])
+            .where('idempotency_key', '=', row.idempotencyKey)
+            .executeTakeFirstOrThrow();
+
+          if (notification.email_delivered_at === null) {
+            await emailAdapter.send({
+              to: recipient.email,
+              subject: content.title,
+              text: content.body,
+              idempotencyKey: row.idempotencyKey,
+              metadata: {
+                workspaceId: row.workspaceId,
+                notificationId: notification.id,
+                eventType: row.eventType,
+              },
+            });
+          }
+
+          const deliveredAt = new Date();
+          await db.transaction().execute(async (trx) => {
+            await trx
+              .updateTable('notifications')
+              .set({
+                email_delivered_at: sql<Date>`coalesce(email_delivered_at, now())`,
+              })
+              .where('id', '=', notification.id)
+              .execute();
+
+            await trx
+              .updateTable('outbox_events')
+              .set({
+                status: 'delivered',
+                delivered_at: deliveredAt,
+                attempts: sql<number>`attempts + 1`,
+                last_error: null,
+              })
+              .where('id', '=', row.id)
+              .execute();
           });
+
+          recordOutboxPendingAgeSeconds(
+            Math.max(0, (deliveredAt.getTime() - row.createdAt.getTime()) / 1000),
+            { phase: 'delivery' },
+          );
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          const nextAttempts = row.attempts + 1;
+          const delayMs = getOutboxBackoffDelayMs(nextAttempts, backoffDelaysMs);
+          const nextAvailableAt = new Date(Date.now() + delayMs);
+          const terminal = nextAttempts >= maxAttempts || jobAttemptsExhausted;
+
+          await outboxRepo.markAttemptFailed(row.id, {
+            attempts: nextAttempts,
+            lastError: errorMessage,
+            availableAt: nextAvailableAt,
+            terminal,
+          });
+
+          if (!terminal) {
+            recordNotificationRetry({ eventType: row.eventType });
+          }
+
+          if (err instanceof Error) {
+            span.recordException(err);
+          }
+          span.setStatus({ code: SpanStatusCode.ERROR, message: errorMessage });
+          throw err;
         }
-
-        await outboxRepo.markDelivered(row.id);
-        return;
+      } finally {
+        span.end();
       }
-
-      const content = formatInAppNotification(envelope);
-      const recipient = await db
-        .selectFrom('users')
-        .select(['id', 'email', 'display_name'])
-        .where('id', '=', content.recipientUserId)
-        .executeTakeFirst();
-
-      if (recipient === undefined) {
-        await outboxRepo.markDelivered(row.id);
-        return;
-      }
-
-      await db
-        .insertInto('notifications')
-        .values({
-          workspace_id: row.workspaceId,
-          recipient_user_id: content.recipientUserId,
-          work_item_id: content.workItemId,
-          idempotency_key: row.idempotencyKey,
-          type: row.eventType,
-          title: content.title,
-          body: content.body,
-        })
-        .onConflict((oc) => oc.column('idempotency_key').doNothing())
-        .execute();
-
-      const notification = await db
-        .selectFrom('notifications')
-        .select(['id', 'email_delivered_at'])
-        .where('idempotency_key', '=', row.idempotencyKey)
-        .executeTakeFirstOrThrow();
-
-      if (notification.email_delivered_at === null) {
-        await emailAdapter.send({
-          to: recipient.email,
-          subject: content.title,
-          text: content.body,
-          idempotencyKey: row.idempotencyKey,
-          metadata: {
-            workspaceId: row.workspaceId,
-            notificationId: notification.id,
-            eventType: row.eventType,
-          },
-        });
-      }
-
-      await db.transaction().execute(async (trx) => {
-        await trx
-          .updateTable('notifications')
-          .set({
-            email_delivered_at: sql<Date>`coalesce(email_delivered_at, now())`,
-          })
-          .where('id', '=', notification.id)
-          .execute();
-
-        await trx
-          .updateTable('outbox_events')
-          .set({
-            status: 'delivered',
-            delivered_at: new Date(),
-            attempts: sql<number>`attempts + 1`,
-            last_error: null,
-          })
-          .where('id', '=', row.id)
-          .execute();
-      });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      const nextAttempts = row.attempts + 1;
-      const delayMs = getOutboxBackoffDelayMs(nextAttempts, backoffDelaysMs);
-      const nextAvailableAt = new Date(Date.now() + delayMs);
-      const terminal = nextAttempts >= maxAttempts || jobAttemptsExhausted;
-
-      await outboxRepo.markAttemptFailed(row.id, {
-        attempts: nextAttempts,
-        lastError: errorMessage,
-        availableAt: nextAvailableAt,
-        terminal,
-      });
-
-      throw err;
-    }
+    });
   }
 
   const worker = new Worker<OutboxJobData>(
@@ -281,45 +318,79 @@ export function createNotificationWorker(
   let isClosed = false;
 
   async function runPoll(): Promise<number> {
-    if (isClosed) {
-      return 0;
-    }
+    return tracer.startActiveSpan('outbox.poll', async (span) => {
+      span.setAttributes({
+        'messaging.system': 'bullmq',
+        'messaging.destination.name': queueName,
+      });
 
-    const claimed = await outboxRepo.claimDueEvents({
-      batchSize,
-      maxAttempts,
-      workspaceId,
-    });
-
-    let enqueuedCount = 0;
-    for (const event of claimed) {
       try {
-        await queue.add(
-          'deliver',
-          {
-            outboxEventId: event.id,
-            idempotencyKey: event.idempotencyKey,
-          },
-          {
-            jobId: toBullMqJobId(event.idempotencyKey),
-          },
-        );
-        enqueuedCount += 1;
-      } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        const retryAt = new Date(Date.now() + getOutboxBackoffDelayMs(1, backoffDelaysMs));
-        await outboxRepo.markRelayFailed(event.id, {
-          lastError: errorMessage,
-          availableAt: retryAt,
-        });
-        logger?.error(
-          { outboxEventId: event.id, idempotencyKey: event.idempotencyKey, err },
-          'failed to relay outbox event to bullmq',
-        );
-      }
-    }
+        if (isClosed) {
+          return 0;
+        }
 
-    return enqueuedCount;
+        const oldestPendingCreatedAt = await outboxRepo.getOldestPendingCreatedAt(workspaceId);
+        if (oldestPendingCreatedAt !== null) {
+          recordOutboxPendingAgeSeconds(
+            Math.max(0, (Date.now() - oldestPendingCreatedAt.getTime()) / 1000),
+            { phase: 'poll' },
+          );
+        }
+
+        const claimed = await outboxRepo.claimDueEvents({
+          batchSize,
+          maxAttempts,
+          workspaceId,
+        });
+
+        let enqueuedCount = 0;
+        for (const event of claimed) {
+          try {
+            await queue.add(
+              'deliver',
+              {
+                outboxEventId: event.id,
+                idempotencyKey: event.idempotencyKey,
+              },
+              {
+                jobId: toBullMqJobId(event.idempotencyKey),
+              },
+            );
+            enqueuedCount += 1;
+          } catch (err) {
+            const errorMessage = err instanceof Error ? err.message : String(err);
+            const retryAt = new Date(Date.now() + getOutboxBackoffDelayMs(1, backoffDelaysMs));
+            await outboxRepo.markRelayFailed(event.id, {
+              lastError: errorMessage,
+              availableAt: retryAt,
+            });
+            recordNotificationRetry({ eventType: event.eventType });
+            logger?.error(
+              { outboxEventId: event.id, idempotencyKey: event.idempotencyKey, err },
+              'failed to relay outbox event to bullmq',
+            );
+          }
+        }
+
+        span.setAttributes({
+          'orbitdesk.outbox.claimed_count': claimed.length,
+          'orbitdesk.outbox.enqueued_count': enqueuedCount,
+        });
+
+        return enqueuedCount;
+      } catch (err) {
+        if (err instanceof Error) {
+          span.recordException(err);
+        }
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      } finally {
+        span.end();
+      }
+    });
   }
 
   function pollOnce(): Promise<number> {

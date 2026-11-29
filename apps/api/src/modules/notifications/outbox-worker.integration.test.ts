@@ -1,10 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  context,
+  metrics,
+  SpanStatusCode,
+  trace,
+  type Span,
+  type SpanContext,
+  type Tracer,
+  type TracerProvider,
+} from '@opentelemetry/api';
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from '@opentelemetry/sdk-metrics';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDbClient, type DbClient } from '../../db/client.js';
 import { runMigrations } from '../../db/migrate.js';
 import { createLogger } from '../../lib/logger.js';
+import { NOTIFICATION_RETRY_METRIC, OUTBOX_PENDING_AGE_METRIC } from '../../lib/metrics.js';
 import { startWorkerRuntime } from '../../worker.js';
 import { createStubEmailAdapter } from './email-adapter.js';
 import {
@@ -448,6 +465,147 @@ describe('transactional outbox repository and BullMQ notification worker', () =>
         // ignore cleanup race
       }
       await runtime.close();
+    }
+  });
+
+  it('emits outbox.poll/outbox.deliver spans and records pending age + retry metrics', async () => {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
+    const reader = new PeriodicExportingMetricReader({
+      exporter,
+      exportIntervalMillis: 60_000,
+    });
+    const meterProvider = new MeterProvider({ readers: [reader] });
+    metrics.setGlobalMeterProvider(meterProvider);
+
+    const recordedSpans: Array<{ name: string; ended: boolean; statusCode?: SpanStatusCode }> = [];
+    const fakeSpanContext: SpanContext = {
+      traceId: '0123456789abcdef0123456789abcdef',
+      spanId: '0123456789abcdef',
+      traceFlags: 1,
+    };
+    const fakeTracer: Tracer = {
+      startSpan: (name) => {
+        const entry: { name: string; ended: boolean; statusCode?: SpanStatusCode } = {
+          name,
+          ended: false,
+        };
+        recordedSpans.push(entry);
+        const span: Span = {
+          spanContext: () => fakeSpanContext,
+          setAttribute: () => span,
+          setAttributes: () => span,
+          addEvent: () => span,
+          addLink: () => span,
+          addLinks: () => span,
+          setStatus: (status) => {
+            entry.statusCode = status.code;
+            return span;
+          },
+          updateName: () => span,
+          end: () => {
+            entry.ended = true;
+          },
+          isRecording: () => true,
+          recordException: () => {},
+        };
+        return span;
+      },
+      startActiveSpan: ((...args: unknown[]) => {
+        const name = args[0] as string;
+        const fn = args[args.length - 1] as (span: Span) => unknown;
+        const span = fakeTracer.startSpan(name);
+        return fn(span);
+      }) as Tracer['startActiveSpan'],
+    };
+    const fakeTracerProvider: TracerProvider = {
+      getTracer: () => fakeTracer,
+    };
+    trace.setGlobalTracerProvider(fakeTracerProvider);
+
+    let sendAttempts = 0;
+    const flakyAdapter = {
+      send: async () => {
+        sendAttempts += 1;
+        if (sendAttempts === 1) {
+          throw new Error('transient smtp error');
+        }
+        return { messageId: `msg-${sendAttempts}`, deliveredAt: new Date() };
+      },
+    };
+
+    const worker = createNotificationWorker({
+      db: dbClient.db,
+      redisUrl: REDIS_URL,
+      emailAdapter: flakyAdapter,
+      logger: silentLogger,
+      queueName: `test-outbox-otel-${randomUUID().slice(0, 8)}`,
+      workspaceId,
+      maxAttempts: 3,
+      backoffDelaysMs: FAST_BACKOFF_DELAYS_MS,
+    });
+
+    try {
+      const event = await enqueueOutboxEvent(dbClient.db, {
+        workspaceId,
+        idempotencyKey: `test:otel:${runId}:${randomUUID()}`,
+        eventType: 'comment.created',
+        payload: {
+          recipientUserId: userId,
+          workItemId,
+          workItemTitle: 'Upgrade staging RDS instance class',
+          commentId: randomUUID(),
+          authorUserId: actorId,
+          bodyPreview: 'Metrics integration check',
+        },
+      });
+
+      expect(await worker.pollOnce()).toBe(1);
+
+      await waitForCondition(async () => {
+        const row = await dbClient.db
+          .selectFrom('outbox_events')
+          .select('status')
+          .where('id', '=', event.id)
+          .executeTakeFirst();
+        return row?.status === 'delivered';
+      });
+
+      expect(sendAttempts).toBe(2);
+      expect(recordedSpans.some((s) => s.name === 'outbox.poll' && s.ended)).toBe(true);
+      expect(
+        recordedSpans.some(
+          (s) => s.name === 'outbox.deliver' && s.ended && s.statusCode === SpanStatusCode.ERROR,
+        ),
+      ).toBe(true);
+      expect(
+        recordedSpans.some(
+          (s) => s.name === 'outbox.deliver' && s.ended && s.statusCode !== SpanStatusCode.ERROR,
+        ),
+      ).toBe(true);
+
+      await meterProvider.forceFlush();
+
+      const allMetrics = exporter
+        .getMetrics()
+        .flatMap((batch) => batch.scopeMetrics.flatMap((scopeMetric) => scopeMetric.metrics));
+
+      const ageMetric = allMetrics.find((m) => m.descriptor.name === OUTBOX_PENDING_AGE_METRIC);
+      expect(ageMetric).toBeDefined();
+      expect(ageMetric?.dataPoints.some((dp) => dp.attributes.phase === 'poll')).toBe(true);
+      expect(ageMetric?.dataPoints.some((dp) => dp.attributes.phase === 'delivery')).toBe(true);
+
+      const retryMetric = allMetrics.find((m) => m.descriptor.name === NOTIFICATION_RETRY_METRIC);
+      expect(retryMetric).toBeDefined();
+      expect(retryMetric?.dataPoints[0]?.value).toBe(1);
+      expect(retryMetric?.dataPoints[0]?.attributes).toEqual({
+        eventType: 'comment.created',
+      });
+    } finally {
+      await cleanupWorker(worker);
+      await meterProvider.shutdown();
+      metrics.disable();
+      trace.disable();
+      context.disable();
     }
   });
 });

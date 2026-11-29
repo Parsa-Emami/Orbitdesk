@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express';
 import type { Kysely } from 'kysely';
 import type { Database } from '../db/types.js';
 import { AppError } from '../lib/errors.js';
+import { recordCrossWorkspaceDenial } from '../lib/metrics.js';
 
 export interface WorkspaceGuardDependencies {
   db: Kysely<Database>;
@@ -52,6 +53,7 @@ export function createWorkspaceGuardMiddleware(deps: WorkspaceGuardDependencies)
         .executeTakeFirst();
 
       if (row === undefined) {
+        recordCrossWorkspaceDenial();
         req.log.warn(
           {
             event: 'security.workspace_access_denied',

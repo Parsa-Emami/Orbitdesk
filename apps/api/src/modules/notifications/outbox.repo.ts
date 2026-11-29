@@ -299,6 +299,7 @@ export interface MarkOutboxRelayFailedInput {
 export interface OutboxRepo {
   enqueue(input: EnqueueOutboxEventInput, executor?: DbExecutor): Promise<OutboxEvent>;
   claimDueEvents(options?: ClaimDueOutboxEventsOptions): Promise<OutboxEvent[]>;
+  getOldestPendingCreatedAt(workspaceId?: string): Promise<Date | null>;
   getById(id: string): Promise<OutboxEvent | null>;
   markDelivered(id: string, deliveredAt?: Date): Promise<void>;
   markAttemptFailed(id: string, input: MarkOutboxAttemptFailedInput): Promise<void>;
@@ -357,6 +358,20 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
           .map((id) => byId.get(id))
           .filter((event): event is OutboxEvent => event !== undefined);
       });
+    },
+
+    async getOldestPendingCreatedAt(workspaceId?: string): Promise<Date | null> {
+      let query = db
+        .selectFrom('outbox_events')
+        .select((eb) => eb.fn.min('created_at').as('oldest_created_at'))
+        .where('status', '=', 'pending');
+
+      if (workspaceId !== undefined) {
+        query = query.where('workspace_id', '=', workspaceId);
+      }
+
+      const row = await query.executeTakeFirst();
+      return row?.oldest_created_at ?? null;
     },
 
     async getById(id: string): Promise<OutboxEvent | null> {
