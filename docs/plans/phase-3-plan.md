@@ -161,14 +161,14 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 Update `infra/docker/README.md` with profile commands and matching `.env` overrides.
 
 **Acceptance criteria:**
-- [ ] `docker compose -f infra/docker/docker-compose.yml config` validates cleanly with zero syntax or port-conflict errors.
-- [ ] Running `docker compose -f infra/docker/docker-compose.yml up -d` starts **only** `postgres` and `redis` (default profile untouched).
-- [ ] Running with `--profile otel --profile storage --profile mail` starts `otel-lgtm`, `minio` (+ bucket init), and `mailpit` bound strictly to `127.0.0.1`.
+- [x] `docker compose -f infra/docker/docker-compose.yml config` validates cleanly with zero syntax or port-conflict errors.
+- [x] Running `docker compose -f infra/docker/docker-compose.yml up -d` starts **only** `postgres` and `redis` (default profile untouched).
+- [x] Running with `--profile otel --profile storage --profile mail` starts `otel-lgtm`, `minio` (+ bucket init), and `mailpit` bound strictly to `127.0.0.1`.
 
 **Verification:**
-- [ ] Config check: `docker compose -f infra/docker/docker-compose.yml --profile otel --profile storage --profile mail config --quiet`
-- [ ] Lint succeeds: `npm run lint`
-- [ ] Manual check: Verify `infra/docker/README.md` documents local test commands for MinIO (`STORAGE_DRIVER=s3`) and Mailpit (`EMAIL_TRANSPORT=smtp`).
+- [x] Config check: `docker compose -f infra/docker/docker-compose.yml --profile otel --profile storage --profile mail config --quiet`
+- [x] Lint succeeds: `npm run lint`
+- [x] Manual check: Verify `infra/docker/README.md` documents local test commands for MinIO (`STORAGE_DRIVER=s3`) and Mailpit (`EMAIL_TRANSPORT=smtp`).
 
 **Dependencies:** None
 
@@ -181,9 +181,9 @@ Update `infra/docker/README.md` with profile commands and matching `.env` overri
 ---
 
 ## Checkpoint 1: After Tasks 1–4
-- [ ] `npm test -- apps/api/src/config/env.test.ts apps/api/src/modules/work-items/storage-adapter.test.ts apps/api/src/modules/notifications/email-adapter.test.ts` pass
-- [ ] `docker compose -f infra/docker/docker-compose.yml --profile otel --profile storage --profile mail config --quiet` succeeds
-- [ ] `npm run lint && npm run typecheck && npm run build` pass
+- [x] `npm test -- apps/api/src/config/env.test.ts apps/api/src/modules/work-items/storage-adapter.test.ts apps/api/src/modules/notifications/email-adapter.test.ts` pass
+- [x] `docker compose -f infra/docker/docker-compose.yml --profile otel --profile storage --profile mail config --quiet` succeeds
+- [x] `npm run lint && npm run typecheck && npm run build` pass
 
 ---
 
@@ -192,13 +192,13 @@ Update `infra/docker/README.md` with profile commands and matching `.env` overri
 **Description:** Install `@opentelemetry/api`, `@opentelemetry/sdk-node`, `@opentelemetry/exporter-trace-otlp-http`, `@opentelemetry/exporter-metrics-otlp-http`, `@opentelemetry/auto-instrumentations-node` (or targeted HTTP/Express/pg/ioredis instrumentations), and `@opentelemetry/resources` in `apps/api`. Create `apps/api/src/lib/telemetry.ts` exporting `initTelemetry({ serviceName, otlpEndpoint, logger })`: returns an immediate no-op handle when `otlpEndpoint` is `undefined`, and starts OTLP/HTTP trace + metric exporters with graceful `shutdown()` when configured. Update `apps/api/src/lib/logger.ts` with a `pino` mixin injecting `traceId` and `spanId` from `trace.getActiveSpan()`, and wire `initTelemetry` + shutdown into `apps/api/src/server.ts` and `apps/api/src/worker.ts` (fixing `worker.ts` service naming so explicit `OTEL_SERVICE_NAME=orbitdesk-worker` is not double-suffixed).
 
 **Acceptance criteria:**
-- [ ] When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `initTelemetry()` performs no network I/O and returns a clean no-op `shutdown()`.
-- [ ] When an active OpenTelemetry span exists, `createLogger()` emits `traceId` and `spanId` fields on every JSON log line while preserving `REDACT_PATHS`.
-- [ ] Both `server.ts` and `worker.ts` call `telemetry.shutdown()` during `SIGINT`/`SIGTERM` graceful shutdown.
+- [x] When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `initTelemetry()` performs no network I/O and returns a clean no-op `shutdown()`.
+- [x] When an active OpenTelemetry span exists, `createLogger()` emits `traceId` and `spanId` fields on every JSON log line while preserving `REDACT_PATHS`.
+- [x] Both `server.ts` and `worker.ts` call `telemetry.shutdown()` during `SIGINT`/`SIGTERM` graceful shutdown.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/lib/telemetry.test.ts apps/api/src/app.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
+- [x] Tests pass: `npm test -- apps/api/src/lib/telemetry.test.ts apps/api/src/app.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
 - [ ] Manual check: Start `--profile otel` and verify traces + correlated `traceId` logs appear in `apps/api` output and Grafana (`http://localhost:3001`).
 
 **Dependencies:** Task 1, Task 4
@@ -224,14 +224,14 @@ Update `infra/docker/README.md` with profile commands and matching `.env` overri
 Ensure all metric helpers remain completely safe no-ops when the OTel SDK is disabled.
 
 **Acceptance criteria:**
-- [ ] Cross-workspace `403` denials increment `orbitdesk_cross_workspace_denials_total` without adding high-cardinality `userId` labels.
-- [ ] Worker polls and job deliveries record `orbitdesk_outbox_pending_age_seconds` and `orbitdesk_notification_retry_total` inside traced BullMQ spans.
-- [ ] Unit tests assert metric recording via an in-memory `MeterProvider` / mock meter and verify zero errors when OTel is no-op.
+- [x] Cross-workspace `403` denials increment `orbitdesk_cross_workspace_denials_total` without adding high-cardinality `userId` labels.
+- [x] Worker polls and job deliveries record `orbitdesk_outbox_pending_age_seconds` and `orbitdesk_notification_retry_total` inside traced BullMQ spans.
+- [x] Unit tests assert metric recording via an in-memory `MeterProvider` / mock meter and verify zero errors when OTel is no-op.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/api/src/lib/metrics.test.ts apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
-- [ ] Build succeeds: `npm run typecheck`
-- [ ] Manual check: Confirm metric names match `docs/OBSERVABILITY.md` character-for-character.
+- [x] Tests pass: `npm test -- apps/api/src/lib/metrics.test.ts apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
+- [x] Build succeeds: `npm run typecheck`
+- [x] Manual check: Confirm metric names match `docs/OBSERVABILITY.md` character-for-character.
 
 **Dependencies:** Task 5
 
