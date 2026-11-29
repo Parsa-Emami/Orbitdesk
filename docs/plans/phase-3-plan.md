@@ -250,13 +250,13 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 **Description:** Add OpenTelemetry Node instrumentation for Next.js (`apps/web`): enable `experimental: { instrumentationHook: true }` in `apps/web/next.config.mjs` (Next 14.2), install `@opentelemetry/sdk-node` + `@opentelemetry/exporter-trace-otlp-http` + `@opentelemetry/instrumentation-http` in `apps/web`, and create `apps/web/src/instrumentation.ts` that registers `orbitdesk-web` tracing strictly when `process.env.NEXT_RUNTIME === 'nodejs'` and `process.env.OTEL_EXPORTER_OTLP_ENDPOINT` is non-empty (no-op otherwise).
 
 **Acceptance criteria:**
-- [ ] When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `register()` in `apps/web/src/instrumentation.ts` returns immediately without initializing exporters.
-- [ ] When `OTEL_EXPORTER_OTLP_ENDPOINT` is set on the Node.js runtime, `register()` configures OTLP/HTTP trace export with `service.name = OTEL_SERVICE_NAME || 'orbitdesk-web'`.
-- [ ] `npm run build --workspace=@orbitdesk/web` and existing web unit tests pass cleanly with `instrumentationHook: true`.
+- [x] When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, `register()` in `apps/web/src/instrumentation.ts` returns immediately without initializing exporters.
+- [x] When `OTEL_EXPORTER_OTLP_ENDPOINT` is set on the Node.js runtime, `register()` configures OTLP/HTTP trace export with `service.name = OTEL_SERVICE_NAME || 'orbitdesk-web'`.
+- [x] `npm run build --workspace=@orbitdesk/web` and existing web unit tests pass cleanly with `instrumentationHook: true`.
 
 **Verification:**
-- [ ] Tests pass: `npm test -- apps/web/src/instrumentation.test.ts`
-- [ ] Build succeeds: `npm run typecheck && npm run build`
+- [x] Tests pass: `npm test -- apps/web/src/instrumentation.test.ts`
+- [x] Build succeeds: `npm run typecheck && npm run build`
 - [ ] Manual check: Verify `/w/[workspaceSlug]/work-items` → `/api/*` rewrite propagates trace context to `apps/api` when `--profile otel` is running.
 
 **Dependencies:** Task 5
@@ -272,7 +272,7 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 ---
 
 ## Checkpoint 2: After Tasks 5–7
-- [ ] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` pass with `OTEL_EXPORTER_OTLP_ENDPOINT` unset (zero collector warnings)
+- [x] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` pass with `OTEL_EXPORTER_OTLP_ENDPOINT` unset (zero collector warnings)
 - [ ] With `--profile otel` running, traces across `orbitdesk-web` → `orbitdesk-api` → PostgreSQL/Redis → `orbitdesk-worker` and custom metrics appear in Grafana (`http://localhost:3001`)
 
 ---

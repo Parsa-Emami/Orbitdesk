@@ -2,6 +2,9 @@ import process from 'node:process';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  experimental: {
+    instrumentationHook: true,
+  },
   transpilePackages: ['@orbitdesk/ui', '@orbitdesk/contracts'],
   eslint: {
     ignoreDuringBuilds: true,

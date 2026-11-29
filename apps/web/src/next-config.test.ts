@@ -36,6 +36,12 @@ describe('apps/web next.config.mjs', () => {
     ]);
   });
 
+  it('enables experimental.instrumentationHook', () => {
+    expect(nextConfig.experimental).toEqual({
+      instrumentationHook: true,
+    });
+  });
+
   it('includes baseline security headers on /:path*', async () => {
     const headerRules = await nextConfig.headers();
 
