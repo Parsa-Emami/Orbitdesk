@@ -199,7 +199,7 @@ Update `infra/docker/README.md` with profile commands and matching `.env` overri
 **Verification:**
 - [x] Tests pass: `npm test -- apps/api/src/lib/telemetry.test.ts apps/api/src/app.test.ts`
 - [x] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Start `--profile otel` and verify traces + correlated `traceId` logs appear in `apps/api` output and Grafana (`http://localhost:3001`).
+- [x] Manual check: Start `--profile otel` and verify traces + correlated `traceId` logs appear in `apps/api` output and Grafana (`http://localhost:3001`).
 
 **Dependencies:** Task 1, Task 4
 
@@ -257,7 +257,7 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 **Verification:**
 - [x] Tests pass: `npm test -- apps/web/src/instrumentation.test.ts`
 - [x] Build succeeds: `npm run typecheck && npm run build`
-- [ ] Manual check: Verify `/w/[workspaceSlug]/work-items` → `/api/*` rewrite propagates trace context to `apps/api` when `--profile otel` is running.
+- [x] Manual check: Verify `/w/[workspaceSlug]/work-items` → `/api/*` rewrite propagates trace context to `apps/api` when `--profile otel` is running.
 
 **Dependencies:** Task 5
 
@@ -273,7 +273,7 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 
 ## Checkpoint 2: After Tasks 5–7
 - [x] `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` pass with `OTEL_EXPORTER_OTLP_ENDPOINT` unset (zero collector warnings)
-- [ ] With `--profile otel` running, traces across `orbitdesk-web` → `orbitdesk-api` → PostgreSQL/Redis → `orbitdesk-worker` and custom metrics appear in Grafana (`http://localhost:3001`)
+- [x] With `--profile otel` running, traces across `orbitdesk-web` → `orbitdesk-api` → PostgreSQL/Redis → `orbitdesk-worker` and custom metrics appear in Grafana (`http://localhost:3001`)
 
 ---
 
