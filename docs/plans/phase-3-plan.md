@@ -49,7 +49,7 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 - [x] **Checkpoint 2:** End-to-End OpenTelemetry Traces, Correlated Logs & Custom Metrics
 
 ### Wave 3: Multi-Stage Containerization & Self-Hosted Production Compose
-- [ ] **Task 8:** Author Multi-Stage Production Dockerfiles (`api.Dockerfile`, `web.Dockerfile`) and `.dockerignore`
+- [x] **Task 8:** Author Multi-Stage Production Dockerfiles (`api.Dockerfile`, `web.Dockerfile`) and `.dockerignore`
 - [ ] **Task 9:** Author Self-Hosted Production Stack (`infra/docker/docker-compose.prod.yml`)
 - [ ] **Checkpoint 3:** Immutable Container Builds & Fresh Self-Hosted Stack Verification
 
@@ -284,14 +284,14 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 - `infra/docker/web.Dockerfile`: builds `@orbitdesk/web` standalone output (`NEXT_PUBLIC_APP_URL` / `NEXT_PUBLIC_APP_ENV` build args), copies `.next/standalone` + `.next/static`, runs as non-root `node` user on port `3000`, and includes a `HEALTHCHECK`.
 
 **Acceptance criteria:**
-- [ ] `docker build -f infra/docker/api.Dockerfile -t orbitdesk-api:local .` and `docker build -f infra/docker/web.Dockerfile -t orbitdesk-web:local .` succeed cleanly from a clean repo context.
-- [ ] Both images run as non-root (`USER node`), contain zero `.env` or secret files, and include `db/migrations/*.sql` inside `orbitdesk-api`.
-- [ ] `orbitdesk-api:local` executes `server`, `worker`, and `db:migrate` entrypoints cleanly via container command override.
+- [x] `docker build -f infra/docker/api.Dockerfile -t orbitdesk-api:local .` and `docker build -f infra/docker/web.Dockerfile -t orbitdesk-web:local .` succeed cleanly from a clean repo context.
+- [x] Both images run as non-root (`USER node`), contain zero `.env` or secret files, and include `db/migrations/*.sql` inside `orbitdesk-api`.
+- [x] `orbitdesk-api:local` executes `server`, `worker`, and `db:migrate` entrypoints cleanly via container command override.
 
 **Verification:**
-- [ ] Docker build check: `docker build -f infra/docker/api.Dockerfile -t orbitdesk-api:local .` and `docker build -f infra/docker/web.Dockerfile -t orbitdesk-web:local .`
-- [ ] Build succeeds: `npm run build && npm run typecheck`
-- [ ] Manual check: Inspect image non-root user via `docker run --rm --entrypoint id orbitdesk-api:local`.
+- [x] Docker build check: `docker build -f infra/docker/api.Dockerfile -t orbitdesk-api:local .` and `docker build -f infra/docker/web.Dockerfile -t orbitdesk-web:local .`
+- [x] Build succeeds: `npm run build && npm run typecheck`
+- [x] Manual check: Inspect image non-root user via `docker run --rm --entrypoint id orbitdesk-api:local`.
 
 **Dependencies:** Task 2, Task 3, Task 5, Task 7
 

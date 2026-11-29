@@ -2,6 +2,7 @@ import process from 'node:process';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
   experimental: {
     instrumentationHook: true,
   },

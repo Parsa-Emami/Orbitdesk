@@ -36,7 +36,8 @@ describe('apps/web next.config.mjs', () => {
     ]);
   });
 
-  it('enables experimental.instrumentationHook', () => {
+  it('enables standalone output and experimental.instrumentationHook', () => {
+    expect(nextConfig.output).toBe('standalone');
     expect(nextConfig.experimental).toEqual({
       instrumentationHook: true,
     });
