@@ -1,16 +1,11 @@
 import { pathToFileURL } from 'node:url';
 import type { Logger } from 'pino';
-import { loadEnv } from './config/env.js';
-import { createDbClient, type DbClient } from './db/client.js';
+import { loadEnv, type ApiEnv } from './config/env.js';
+import type { DbClient } from './db/client.js';
 import { createLogger } from './lib/logger.js';
-import {
-  createEmailAdapterFromEnv,
-  type EmailAdapter,
-} from './modules/notifications/email-adapter.js';
-import {
-  createNotificationWorker,
-  type NotificationWorker,
-} from './modules/notifications/notification-worker.js';
+import { initTelemetry, type TelemetryHandle } from './lib/telemetry.js';
+import type { EmailAdapter } from './modules/notifications/email-adapter.js';
+import type { NotificationWorker } from './modules/notifications/notification-worker.js';
 
 export interface StartWorkerRuntimeOverrides {
   databaseUrl?: string | undefined;
@@ -30,6 +25,53 @@ export interface WorkerRuntime {
   close(): Promise<void>;
 }
 
+export function resolveWorkerServiceName(configuredServiceName?: string): string {
+  const trimmed = configuredServiceName?.trim();
+  if (trimmed === undefined || trimmed.length === 0 || trimmed === 'orbitdesk-api') {
+    return 'orbitdesk-worker';
+  }
+  if (trimmed.endsWith('-worker')) {
+    return trimmed;
+  }
+  return `${trimmed}-worker`;
+}
+
+function isMainEntrypoint(): boolean {
+  const argvPath = process.argv[1];
+  if (argvPath === undefined) {
+    return false;
+  }
+  return import.meta.url === pathToFileURL(argvPath).href;
+}
+
+let mainBootstrap: {
+  env: ApiEnv;
+  logger: Logger;
+  telemetry: TelemetryHandle;
+} | null = null;
+
+if (isMainEntrypoint()) {
+  const env = loadEnv();
+  const serviceName = resolveWorkerServiceName(env.OTEL_SERVICE_NAME);
+  const logger = createLogger({
+    level: env.LOG_LEVEL,
+    service: serviceName,
+  });
+  const telemetry = initTelemetry({
+    serviceName,
+    otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+    logger,
+  });
+  mainBootstrap = { env, logger, telemetry };
+}
+
+const [{ createDbClient }, { createEmailAdapterFromEnv }, { createNotificationWorker }] =
+  await Promise.all([
+    import('./db/client.js'),
+    import('./modules/notifications/email-adapter.js'),
+    import('./modules/notifications/notification-worker.js'),
+  ]);
+
 export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}): WorkerRuntime {
   const needsEnv =
     overrides.databaseUrl === undefined ||
@@ -48,7 +90,7 @@ export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}):
     overrides.logger ??
     createLogger({
       level: env?.LOG_LEVEL ?? 'info',
-      service: `${env?.OTEL_SERVICE_NAME ?? 'orbitdesk-api'}-worker`,
+      service: resolveWorkerServiceName(env?.OTEL_SERVICE_NAME),
     });
 
   const emailAdapter = overrides.emailAdapter ?? (env && createEmailAdapterFromEnv(env, logger));
@@ -87,20 +129,8 @@ export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}):
   };
 }
 
-function isMainEntrypoint(): boolean {
-  const argvPath = process.argv[1];
-  if (argvPath === undefined) {
-    return false;
-  }
-  return import.meta.url === pathToFileURL(argvPath).href;
-}
-
-if (isMainEntrypoint()) {
-  const env = loadEnv();
-  const logger = createLogger({
-    level: env.LOG_LEVEL,
-    service: `${env.OTEL_SERVICE_NAME}-worker`,
-  });
+if (mainBootstrap !== null) {
+  const { env, logger, telemetry } = mainBootstrap;
   const runtime = startWorkerRuntime({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
@@ -116,14 +146,17 @@ if (isMainEntrypoint()) {
     isShuttingDown = true;
     logger.info({ signal }, 'worker graceful shutdown initiated');
 
+    let exitCode = 0;
     try {
       await runtime.close();
       logger.info('worker graceful shutdown complete');
-      process.exit(0);
     } catch (err) {
+      exitCode = 1;
       logger.error({ err }, 'error during worker graceful shutdown');
-      process.exit(1);
+    } finally {
+      await telemetry.shutdown();
     }
+    process.exit(exitCode);
   }
 
   process.on('SIGINT', () => {

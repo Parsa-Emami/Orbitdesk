@@ -1,43 +1,71 @@
-import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
-import { createDbClient } from './db/client.js';
-import { createRedisClient } from './db/redis.js';
 import { createLogger } from './lib/logger.js';
-import { parseAllowedOrigins } from './middleware/csrf-origin.js';
-import { createRateLimitMiddleware } from './middleware/rate-limit.js';
-import { createSessionAuthMiddleware } from './middleware/session-auth.js';
-import { createWorkspaceGuardMiddleware } from './middleware/workspace-guard.js';
-import { createAuditRepo } from './modules/identity/audit.repo.js';
-import { createAuditRouter } from './modules/identity/audit.routes.js';
-import { createAuthRouter } from './modules/identity/auth.routes.js';
-import { createAuthService } from './modules/identity/auth.service.js';
-import {
-  createInvitationAcceptRouter,
-  createWorkspaceInvitationRouter,
-} from './modules/identity/invitation.routes.js';
-import { createInvitationService } from './modules/identity/invitation.service.js';
-import { createMembershipRouter } from './modules/identity/membership.routes.js';
-import { createMembershipService } from './modules/identity/membership.service.js';
-import { createWorkspaceRouter } from './modules/identity/workspace.routes.js';
-import { createWorkspaceService } from './modules/identity/workspace.service.js';
-import { createNotificationsRepo } from './modules/notifications/notifications.repo.js';
-import { createNotificationsRouter } from './modules/notifications/notifications.routes.js';
-import { enqueueInvitationCreatedEvent } from './modules/notifications/outbox.repo.js';
-import { createApprovalsService } from './modules/work-items/approvals.service.js';
-import { createAttachmentsService } from './modules/work-items/attachments.service.js';
-import { createCommentsService } from './modules/work-items/comments.service.js';
-import {
-  S3ObjectStorageAdapter,
-  LocalDiskStorageAdapter,
-} from './modules/work-items/storage-adapter.js';
-import {
-  createStubStorageRouter,
-  createWorkItemsRouter,
-} from './modules/work-items/work-items.routes.js';
-import { createWorkItemsService } from './modules/work-items/work-items.service.js';
+import { initTelemetry } from './lib/telemetry.js';
 
 const env = loadEnv();
 const logger = createLogger({ level: env.LOG_LEVEL, service: env.OTEL_SERVICE_NAME });
+const telemetry = initTelemetry({
+  serviceName: env.OTEL_SERVICE_NAME,
+  otlpEndpoint: env.OTEL_EXPORTER_OTLP_ENDPOINT,
+  logger,
+});
+
+const [
+  { createApp },
+  { createDbClient },
+  { createRedisClient },
+  { parseAllowedOrigins },
+  { createRateLimitMiddleware },
+  { createSessionAuthMiddleware },
+  { createWorkspaceGuardMiddleware },
+  { createAuditRepo },
+  { createAuditRouter },
+  { createAuthRouter },
+  { createAuthService },
+  { createInvitationAcceptRouter, createWorkspaceInvitationRouter },
+  { createInvitationService },
+  { createMembershipRouter },
+  { createMembershipService },
+  { createWorkspaceRouter },
+  { createWorkspaceService },
+  { createNotificationsRepo },
+  { createNotificationsRouter },
+  { enqueueInvitationCreatedEvent },
+  { createApprovalsService },
+  { createAttachmentsService },
+  { createCommentsService },
+  { LocalDiskStorageAdapter, S3ObjectStorageAdapter },
+  { createStubStorageRouter, createWorkItemsRouter },
+  { createWorkItemsService },
+] = await Promise.all([
+  import('./app.js'),
+  import('./db/client.js'),
+  import('./db/redis.js'),
+  import('./middleware/csrf-origin.js'),
+  import('./middleware/rate-limit.js'),
+  import('./middleware/session-auth.js'),
+  import('./middleware/workspace-guard.js'),
+  import('./modules/identity/audit.repo.js'),
+  import('./modules/identity/audit.routes.js'),
+  import('./modules/identity/auth.routes.js'),
+  import('./modules/identity/auth.service.js'),
+  import('./modules/identity/invitation.routes.js'),
+  import('./modules/identity/invitation.service.js'),
+  import('./modules/identity/membership.routes.js'),
+  import('./modules/identity/membership.service.js'),
+  import('./modules/identity/workspace.routes.js'),
+  import('./modules/identity/workspace.service.js'),
+  import('./modules/notifications/notifications.repo.js'),
+  import('./modules/notifications/notifications.routes.js'),
+  import('./modules/notifications/outbox.repo.js'),
+  import('./modules/work-items/approvals.service.js'),
+  import('./modules/work-items/attachments.service.js'),
+  import('./modules/work-items/comments.service.js'),
+  import('./modules/work-items/storage-adapter.js'),
+  import('./modules/work-items/work-items.routes.js'),
+  import('./modules/work-items/work-items.service.js'),
+]);
+
 const dbClient = createDbClient(env.DATABASE_URL);
 const redisClient = createRedisClient(env.REDIS_URL, logger);
 const authService = createAuthService({
@@ -198,15 +226,18 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
     });
   });
 
+  let exitCode = 0;
   try {
     await closeHttpServer;
     await Promise.allSettled([dbClient.close(), redisClient.close()]);
     logger.info('graceful shutdown complete');
-    process.exit(0);
   } catch (err) {
+    exitCode = 1;
     logger.error({ err }, 'error during graceful shutdown');
-    process.exit(1);
+  } finally {
+    await telemetry.shutdown();
   }
+  process.exit(exitCode);
 }
 
 process.on('SIGINT', () => {

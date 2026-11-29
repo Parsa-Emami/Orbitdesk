@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { parseEnv } from './config/env.js';
 import { createLogger } from './lib/logger.js';
-import { startWorkerRuntime } from './worker.js';
+import { resolveWorkerServiceName, startWorkerRuntime } from './worker.js';
 const mocks = vi.hoisted(() => ({
   loadEnv: vi.fn(),
   factory: vi.fn(),
@@ -85,4 +85,11 @@ it('rejects invalid email configuration before allocating DB or queues', () => {
   expect(() => startWorkerRuntime({ logger })).toThrow('Invalid email configuration');
   expect(mocks.db).not.toHaveBeenCalled();
   expect(mocks.worker).not.toHaveBeenCalled();
+});
+
+it('resolves worker OTEL service name without double-suffixing orbitdesk-worker', () => {
+  expect(resolveWorkerServiceName(undefined)).toBe('orbitdesk-worker');
+  expect(resolveWorkerServiceName('orbitdesk-api')).toBe('orbitdesk-worker');
+  expect(resolveWorkerServiceName('orbitdesk-worker')).toBe('orbitdesk-worker');
+  expect(resolveWorkerServiceName('custom-svc')).toBe('custom-svc-worker');
 });

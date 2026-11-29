@@ -1,4 +1,5 @@
-import pino, { type DestinationStream, type Logger } from 'pino';
+import { isSpanContextValid, trace } from '@opentelemetry/api';
+import pino, { type DestinationStream, type Logger, type LoggerOptions } from 'pino';
 
 export interface CreateLoggerOptions {
   level?: 'debug' | 'info' | 'warn' | 'error' | 'silent';
@@ -32,18 +33,38 @@ const REDACT_PATHS = [
   ...['auth', 'config.auth', 'err.auth'].flatMap((prefix) => [`${prefix}.user`, `${prefix}.pass`]),
 ];
 
+function getActiveTraceContext(): { traceId?: string; spanId?: string } {
+  const activeSpan = trace.getActiveSpan();
+  if (activeSpan === undefined) {
+    return {};
+  }
+
+  const spanContext = activeSpan.spanContext();
+  if (!isSpanContextValid(spanContext)) {
+    return {};
+  }
+
+  return {
+    traceId: spanContext.traceId,
+    spanId: spanContext.spanId,
+  };
+}
+
 export function sanitizeRequestPath(rawPath: string): string {
   return rawPath.replace(/\/api\/invitations\/[^/?#]+/g, '/api/invitations/[REDACTED]');
 }
 
 export function createLogger(options: CreateLoggerOptions = {}): Logger {
-  const pinoOptions = {
+  const pinoOptions: LoggerOptions = {
     level: options.level ?? 'info',
     base: { service: options.service ?? 'orbitdesk-api' },
     timestamp: pino.stdTimeFunctions.isoTime,
     redact: {
       paths: REDACT_PATHS,
       censor: '[REDACTED]',
+    },
+    mixin() {
+      return getActiveTraceContext();
     },
   };
 
