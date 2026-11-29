@@ -112,7 +112,7 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 **Verification:**
 - [x] Tests pass: `npm test -- apps/api/src/modules/work-items/storage-adapter.test.ts apps/api/src/modules/work-items/attachments.integration.test.ts`
 - [x] Build succeeds: `npm run typecheck && npm run build`
-- [x] Manual check: Inspect presigned URL generated for a mock `S3_ENDPOINT=http://localhost:9000` + `S3_FORCE_PATH_STYLE=true` configuration.
+- [x] Manual check: Inspect presigned URL generated for a mock `S3_ENDPOINT=http://localhost:9000` + `S3_FORCE_PATH_STYLE=true` configuration, and verify live MinIO (`cgr.dev/chainguard/minio:latest`) presigned PUT/GET, CORS preflight, and STS/ECS credential-chain (`AWS_CONTAINER_CREDENTIALS_FULL_URI`) behavior (live AWS S3 cloud verification deferred until AWS staging deployment).
 
 **Dependencies:** Task 1
 
@@ -138,7 +138,7 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 **Verification:**
 - [x] Tests pass: `npm test -- apps/api/src/modules/notifications/email-adapter.test.ts apps/api/src/modules/notifications/outbox-worker.integration.test.ts`
 - [x] Build succeeds: `npm run typecheck && npm run build`
-- [x] Manual check: Confirm `REDACT_PATHS` in `apps/api/src/lib/logger.ts` covers SMTP/S3 secret keys if passed in error metadata.
+- [x] Manual check: Confirm `REDACT_PATHS` in `apps/api/src/lib/logger.ts` covers SMTP/S3 secret keys if passed in error metadata, and verify live SMTP delivery against `axllent/mailpit:latest` (live AWS SES cloud verification deferred until AWS staging deployment).
 
 **Dependencies:** Task 1
 
@@ -156,7 +156,7 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 
 **Description:** Extend `infra/docker/docker-compose.yml` while keeping default `docker compose up -d` strictly PostgreSQL 16 + Redis 7. Add three optional profiles:
 1. `otel`: `grafana/otel-lgtm` exposing OTLP/HTTP (`127.0.0.1:4318`) and Grafana UI (`127.0.0.1:3001`, avoiding clash with Next.js on `3000`).
-2. `storage`: `minio/minio` (`127.0.0.1:9000` S3 API, `127.0.0.1:9001` Console) + one-shot `minio-init` creating `orbitdesk-local-attachments`.
+2. `storage`: `${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}` (`127.0.0.1:9000` S3 API, `127.0.0.1:9001` Console — overrideable for environments where Docker Hub `minio/minio` mirrors return `502`) + one-shot `minio-init` creating `orbitdesk-local-attachments`.
 3. `mail`: `axllent/mailpit` (`127.0.0.1:1025` SMTP, `127.0.0.1:8025` Web UI).
 Update `infra/docker/README.md` with profile commands and matching `.env` overrides.
 
