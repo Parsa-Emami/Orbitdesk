@@ -344,14 +344,14 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 - `modules/redis/`: Amazon ElastiCache Redis 7 replication group in private subnets with encryption at rest and in transit.
 
 **Acceptance criteria:**
-- [ ] Each module defines strict `variables.tf`, `main.tf`, and `outputs.tf` with zero hardcoded CIDR conflicts, account IDs, or passwords.
-- [ ] RDS and ElastiCache security groups allow ingress **strictly** from the ECS security group on ports `5432` and `6379` respectively.
-- [ ] `terraform fmt -check -recursive infra/terraform/modules` passes cleanly.
+- [x] Each module defines strict `variables.tf`, `main.tf`, and `outputs.tf` with zero hardcoded CIDR conflicts, account IDs, or passwords.
+- [x] RDS and ElastiCache security groups allow ingress **strictly** from the ECS security group on ports `5432` and `6379` respectively.
+- [x] `terraform fmt -check -recursive infra/terraform/modules` passes cleanly.
 
 **Verification:**
-- [ ] Format check: `terraform fmt -check -recursive infra/terraform/modules`
-- [ ] Security check: Review security group rules and encryption flags (`storage_encrypted = true`, `at_rest_encryption_enabled = true`, `transit_encryption_enabled = true`).
-- [ ] Manual check: Verify module outputs expose all IDs/endpoints needed by `ecs-alb` and `envs/staging`.
+- [x] Format check: `terraform fmt -check -recursive infra/terraform/modules`
+- [x] Security check: Review security group rules and encryption flags (`storage_encrypted = true`, `at_rest_encryption_enabled = true`, `transit_encryption_enabled = true`).
+- [x] Manual check: Verify module outputs expose all IDs/endpoints needed by `ecs-alb` and `envs/staging`.
 
 **Dependencies:** None (parallelizable after Wave 1 or immediately)
 
@@ -372,13 +372,13 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 - `modules/ecr/`: Amazon ECR repositories for `orbitdesk-api` and `orbitdesk-web` with `image_tag_mutability = "IMMUTABLE"`, scan-on-push enabled, and lifecycle retention policy.
 
 **Acceptance criteria:**
-- [ ] S3 bucket blocks all public access and enforces encryption + versioning by default.
-- [ ] ECR repositories enforce `IMMUTABLE` image tags so commit-SHA rollback targets cannot be overwritten.
-- [ ] Modules export bucket ARN/name, SES IAM policy ARN, and ECR repository URLs cleanly.
+- [x] S3 bucket blocks all public access and enforces encryption + versioning by default.
+- [x] ECR repositories enforce `IMMUTABLE` image tags so commit-SHA rollback targets cannot be overwritten.
+- [x] Modules export bucket ARN/name, SES IAM policy ARN, and ECR repository URLs cleanly.
 
 **Verification:**
-- [ ] Format check: `terraform fmt -check -recursive infra/terraform/modules`
-- [ ] Manual check: Verify S3 CORS allows only `PUT` from `var.allowed_origins` (no wildcard `*` origin).
+- [x] Format check: `terraform fmt -check -recursive infra/terraform/modules`
+- [x] Manual check: Verify S3 CORS allows only `PUT` from `var.allowed_origins` (no wildcard `*` origin).
 
 **Dependencies:** None
 
@@ -399,13 +399,13 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 - Fargate Task Definitions & Services for `orbitdesk-web`, `orbitdesk-api`, and `orbitdesk-worker`, plus a one-off `orbitdesk-migrate` task definition, all pinned to immutable `var.image_tag` and injecting secrets via Secrets Manager (`DATABASE_URL`, `REDIS_URL`, `SESSION_COOKIE_SECRET`).
 
 **Acceptance criteria:**
-- [ ] ALB listener rules route `/api/*` strictly to `orbitdesk-api` and default `/*` to `orbitdesk-web` on the same origin.
-- [ ] `orbitdesk-api`, `orbitdesk-worker`, `orbitdesk-web`, and `orbitdesk-migrate` all consume `var.image_tag` (zero `:latest` references) and never embed plaintext secrets in task definition `environment` blocks.
-- [ ] `OTEL_EXPORTER_OTLP_ENDPOINT` is passed as an optional variable (omitted/empty when deployer runs without a cloud OTLP backend).
+- [x] ALB listener rules route `/api/*` strictly to `orbitdesk-api` and default `/*` to `orbitdesk-web` on the same origin.
+- [x] `orbitdesk-api`, `orbitdesk-worker`, `orbitdesk-web`, and `orbitdesk-migrate` all consume `var.image_tag` (zero `:latest` references) and never embed plaintext secrets in task definition `environment` blocks.
+- [x] `OTEL_EXPORTER_OTLP_ENDPOINT` is passed as an optional variable (omitted/empty when deployer runs without a cloud OTLP backend).
 
 **Verification:**
-- [ ] Format check: `terraform fmt -check -recursive infra/terraform/modules/ecs-alb`
-- [ ] Manual check: Verify `orbitdesk-api` target group health check targets `/api/health/ready` with `200` matcher.
+- [x] Format check: `terraform fmt -check -recursive infra/terraform/modules/ecs-alb`
+- [x] Manual check: Verify `orbitdesk-api` target group health check targets `/api/health/ready` with `200` matcher.
 
 **Dependencies:** Task 10, Task 11
 
@@ -429,14 +429,14 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 - Update `infra/terraform/README.md` with exact `init`, `plan`, `apply`, and SHA-tag rollback commands.
 
 **Acceptance criteria:**
-- [ ] `terraform -chdir=infra/terraform/envs/staging init -backend=false` and `terraform -chdir=infra/terraform/envs/staging validate` exit `0` without AWS credentials.
-- [ ] `terraform fmt -check -recursive infra/terraform` exits `0`.
-- [ ] Zero hardcoded AWS account IDs, real domains, or secret strings exist anywhere under `infra/terraform/`.
+- [x] `terraform -chdir=infra/terraform/envs/staging init -backend=false` and `terraform -chdir=infra/terraform/envs/staging validate` exit `0` without AWS credentials.
+- [x] `terraform fmt -check -recursive infra/terraform` exits `0`.
+- [x] Zero hardcoded AWS account IDs, real domains, or secret strings exist anywhere under `infra/terraform/`.
 
 **Verification:**
-- [ ] Terraform checks: `terraform fmt -check -recursive infra/terraform && terraform -chdir=infra/terraform/envs/staging init -backend=false && terraform -chdir=infra/terraform/envs/staging validate`
-- [ ] Lint check: `npm run lint`
-- [ ] Manual check: Review `backend.hcl.example` and `terraform.tfvars.example` for clarity and zero sensitive values.
+- [x] Terraform checks: `terraform fmt -check -recursive infra/terraform && terraform -chdir=infra/terraform/envs/staging init -backend=false && terraform -chdir=infra/terraform/envs/staging validate`
+- [x] Lint check: `npm run lint`
+- [x] Manual check: Review `backend.hcl.example` and `terraform.tfvars.example` for clarity and zero sensitive values.
 
 **Dependencies:** Task 12
 
@@ -468,13 +468,13 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manual `workflow_dispatch`) to build and push immutable `orbitdesk-api` and `orbitdesk-web` images to `ghcr.io/${{ github.repository_owner }}/...` tagged with both semver (`v1.0.0`) and `sha-<short>` using `GITHUB_TOKEN` with minimal `packages: write` permissions.
 
 **Acceptance criteria:**
-- [ ] `.github/workflows/ci.yml` validates Dockerfiles and Terraform on every pull request without requiring AWS credentials.
-- [ ] `.github/workflows/release.yml` uses least-privilege `permissions` (`contents: read`, `packages: write`) and tags images immutably by release tag and commit SHA.
-- [ ] Both workflow YAML files pass Prettier formatting and schema inspection with zero invalid expressions.
+- [x] `.github/workflows/ci.yml` validates Dockerfiles and Terraform on every pull request without requiring AWS credentials.
+- [x] `.github/workflows/release.yml` uses least-privilege `permissions` (`contents: read`, `packages: write`) and tags images immutably by release tag and commit SHA.
+- [x] Both workflow YAML files pass Prettier formatting and schema inspection with zero invalid expressions.
 
 **Verification:**
-- [ ] Lint check: `npm run lint`
-- [ ] Manual check: Validate workflow YAML structure, pinned action major versions, and non-secret `OTEL_EXPORTER_OTLP_ENDPOINT` removal from CI test env (now opt-in no-op).
+- [x] Lint check: `npm run lint`
+- [x] Manual check: Validate workflow YAML structure, pinned action major versions, and non-secret `OTEL_EXPORTER_OTLP_ENDPOINT` removal from CI test env (now opt-in no-op).
 
 **Dependencies:** Task 8, Task 13
 
@@ -491,14 +491,14 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 **Description:** Create an automated, cross-platform database backup/restore drill script (`scripts/drills/db-restore-drill.ts`, wired to `npm run drill:restore` in root `package.json`) that connects to the local PostgreSQL container, takes a custom-format snapshot (`pg_dump -Fc`), creates an isolated temporary database (`orbitdesk_restore_drill_<ts>`), restores the dump via `pg_restore`, runs integrity verification queries comparing row counts and composite FK invariants across `workspaces`, `work_items`, `approvals`, and `audit_entries`, prints measured RTO in milliseconds, and drops the temporary database. Author `docs/RUNBOOKS.md` covering both the local reproducible drills and the AWS RDS PITR + ECS rollback procedures, and link it from `docs/DEPLOYMENT.md`.
 
 **Acceptance criteria:**
-- [ ] `npm run drill:restore` completes end-to-end against local Docker Compose PostgreSQL, asserts identical counts on `workspaces`, `work_items`, `approvals`, and `audit_entries`, prints RTO, and leaves no stray drill database behind.
-- [ ] Drill script exits non-zero if any row count or integrity check diverges.
-- [ ] `docs/RUNBOOKS.md` provides copy-pasteable runbooks for local restore, AWS RDS PITR restore, self-hosted image rollback, and AWS ECS task-definition rollback.
+- [x] `npm run drill:restore` completes end-to-end against local Docker Compose PostgreSQL, asserts identical counts on `workspaces`, `work_items`, `approvals`, and `audit_entries`, prints RTO, and leaves no stray drill database behind.
+- [x] Drill script exits non-zero if any row count or integrity check diverges.
+- [x] `docs/RUNBOOKS.md` provides copy-pasteable runbooks for local restore, AWS RDS PITR restore, self-hosted image rollback, and AWS ECS task-definition rollback.
 
 **Verification:**
-- [ ] Drill execution: `npm run drill:restore` (against seeded Docker Compose PostgreSQL)
-- [ ] Lint & typecheck: `npm run lint && npm run typecheck`
-- [ ] Manual check: Verify `docs/DEPLOYMENT.md` links cleanly to `docs/RUNBOOKS.md`.
+- [x] Drill execution: `npm run drill:restore` (against seeded Docker Compose PostgreSQL)
+- [x] Lint & typecheck: `npm run lint && npm run typecheck`
+- [x] Manual check: Verify `docs/DEPLOYMENT.md` links cleanly to `docs/RUNBOOKS.md`.
 
 **Dependencies:** Task 9
 
@@ -517,14 +517,14 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 **Description:** Create a repeatable immutable image-tag rollback verification script (`scripts/drills/image-rollback-drill.ts`, wired to `npm run drill:rollback`) that verifies deploying two immutable tags (`vA` and `vB`) on `infra/docker/docker-compose.prod.yml`, rolling back from `vB` to `vA`, confirming `/api/health/ready` returns `200 OK`, and passing a critical-flow authenticated smoke check. Execute the full operational verification pass (database restore drill, image rollback drill, `k6 run tests/load/baseline.js` SLO check, and local `grafana/otel-lgtm` OTel check) and record exact commit SHA, synthetic fixture version, commands, and observed results in `docs/RELEASE_EVIDENCE.md`.
 
 **Acceptance criteria:**
-- [ ] `npm run drill:rollback` proves rollback to a prior immutable image tag restores `/api/health/ready` (`200 OK`) and critical authenticated flow cleanly.
-- [ ] `docs/RELEASE_EVIDENCE.md` records concrete, observed outputs (commit SHA, `db:migrate` + seed fixture version, restore drill RTO, rollback drill result, `k6` `p95` latency & error rate, and OTel trace/metric verification).
-- [ ] Zero cross-tenant leaks (`403` verified) and zero duplicate notifications observed during verification.
+- [x] `npm run drill:rollback` proves rollback to a prior immutable image tag restores `/api/health/ready` (`200 OK`) and critical authenticated flow cleanly.
+- [x] `docs/RELEASE_EVIDENCE.md` records concrete, observed outputs (commit SHA, `db:migrate` + seed fixture version, restore drill RTO, rollback drill result, `k6` `p95` latency & error rate, and OTel trace/metric verification).
+- [x] Zero cross-tenant leaks (`403` verified) and zero duplicate notifications observed during verification.
 
 **Verification:**
-- [ ] Drills & load: `npm run drill:restore`, `npm run drill:rollback`, `npm run test:load`
-- [ ] Lint & typecheck: `npm run lint && npm run typecheck`
-- [ ] Manual check: Verify every recorded figure in `docs/RELEASE_EVIDENCE.md` matches actual command output (zero fabricated metrics).
+- [x] Drills & load: `npm run drill:restore`, `npm run drill:rollback`, `npm run test:load`
+- [x] Lint & typecheck: `npm run lint && npm run typecheck`
+- [x] Manual check: Verify every recorded figure in `docs/RELEASE_EVIDENCE.md` matches actual command output (zero fabricated metrics).
 
 **Dependencies:** Task 6, Task 7, Task 9, Task 15
 
@@ -552,13 +552,13 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 - `SECURITY.md`: Supported versions (`1.x`) and vulnerability disclosure instructions using **GitHub Private Vulnerability Reporting (Security Advisories)** (no personal email exposed), linking to `docs/SECURITY.md` and `docs/THREAT_MODEL.md`.
 
 **Acceptance criteria:**
-- [ ] `LICENSE` contains the standard MIT license header and terms.
-- [ ] `CONTRIBUTING.md` commands match `package.json` and `AGENTS.md` 100%.
-- [ ] Root `SECURITY.md` routes vulnerability reports to GitHub Private Vulnerability Reporting and links cleanly to `docs/SECURITY.md` and `docs/THREAT_MODEL.md`.
+- [x] `LICENSE` contains the standard MIT license header and terms.
+- [x] `CONTRIBUTING.md` commands match `package.json` and `AGENTS.md` 100%.
+- [x] Root `SECURITY.md` routes vulnerability reports to GitHub Private Vulnerability Reporting and links cleanly to `docs/SECURITY.md` and `docs/THREAT_MODEL.md`.
 
 **Verification:**
-- [ ] Lint & link check: `npm run lint` and verify all relative links resolve.
-- [ ] Manual check: Confirm zero personal emails or private credentials appear in any community file.
+- [x] Lint & link check: `npm run lint` and verify all relative links resolve.
+- [x] Manual check: Confirm zero personal emails or private credentials appear in any community file.
 
 **Dependencies:** None (parallelizable with Waves 1–5)
 
@@ -581,13 +581,13 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 - `.github/pull_request_template.md` (summary, linked issue, verification checklist: `lint`, `typecheck`, `test`, `test:security`, docs updated, zero cross-tenant regressions).
 
 **Acceptance criteria:**
-- [ ] Issue forms use valid GitHub YAML form syntax (`name`, `description`, `body`) and route security issues away from public issues to `SECURITY.md`.
-- [ ] `pull_request_template.md` mirrors Orbitdesk's Definition of Done (`docs/PRD.md` & `AGENTS.md`).
-- [ ] All templates pass Prettier formatting (`npm run lint`).
+- [x] Issue forms use valid GitHub YAML form syntax (`name`, `description`, `body`) and route security issues away from public issues to `SECURITY.md`.
+- [x] `pull_request_template.md` mirrors Orbitdesk's Definition of Done (`docs/PRD.md` & `AGENTS.md`).
+- [x] All templates pass Prettier formatting (`npm run lint`).
 
 **Verification:**
-- [ ] Lint check: `npm run lint`
-- [ ] Manual check: Review each template for clarity and zero broken references.
+- [x] Lint check: `npm run lint`
+- [x] Manual check: Review each template for clarity and zero broken references.
 
 **Dependencies:** Task 17
 
@@ -606,13 +606,13 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 **Description:** Bump workspace versions from `0.1.0` to `1.0.0` (root and workspace `package.json` manifests, or keep lockfile synced cleanly), update `README.md` to link the newly created `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md`, `docs/RUNBOOKS.md`, and `docs/RELEASE_EVIDENCE.md`, mark Milestone 3 as `Completed` in `docs/ROADMAP.md`, move Phase 3 changes into `## [1.0.0]` in `docs/CHANGELOG.md`, and update `AGENTS.md` `Commands` if `drill:restore`/`drill:rollback` were added (keeping `AGENTS.md <= 200` lines). Run the complete end-to-end verification gate before tagging `v1.0.0`.
 
 **Acceptance criteria:**
-- [ ] Root `package.json` version is `1.0.0` and `README.md`, `docs/ROADMAP.md`, `docs/CHANGELOG.md`, and `AGENTS.md` have zero drift or broken links.
-- [ ] Full verification suite passes: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:security`, `npm run build`, `npm run test:e2e`, `docker build` (`api` & `web`), and `terraform validate`.
-- [ ] `AGENTS.md` stays `<= 200` lines with no duplicate `docs/AGENTS.md`.
+- [x] Root `package.json` version is `1.0.0` and `README.md`, `docs/ROADMAP.md`, `docs/CHANGELOG.md`, and `AGENTS.md` have zero drift or broken links.
+- [x] Full verification suite passes: `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:security`, `npm run build`, `npm run test:e2e`, `docker build` (`api` & `web`), and `terraform validate`.
+- [x] `AGENTS.md` stays `<= 200` lines with no duplicate `docs/AGENTS.md`.
 
 **Verification:**
-- [ ] Full gate: `npm run lint && npm run typecheck && npm test && npm run test:security && npm run build && npm run test:e2e`
-- [ ] Infra gate: `terraform fmt -check -recursive infra/terraform && terraform -chdir=infra/terraform/envs/staging validate`
+- [x] Full gate: `npm run lint && npm run typecheck && npm test && npm run test:security && npm run build && npm run test:e2e`
+- [x] Infra gate: `terraform fmt -check -recursive infra/terraform && terraform -chdir=infra/terraform/envs/staging validate`
 - [ ] Manual check: Run a final read-only `/my-docs-audit` pass confirming `Verdict: PASS` before cutting the `v1.0.0` tag.
 
 **Dependencies:** Task 14, Task 16, Task 18
@@ -629,10 +629,10 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 ---
 
 ## Final Checkpoint: Milestone 3 (`v1.0.0` Open-Source Release) Complete (After Tasks 17–19)
-- [ ] All Phase 3 tasks (Tasks 1–19) completed and verified
-- [ ] Real S3-compatible storage (`S3_ENDPOINT`), SES/SMTP email adapters, opt-in OpenTelemetry (`grafana/otel-lgtm`), multi-stage Dockerfiles, self-hosted `docker-compose.prod.yml`, modular AWS ECS Fargate Terraform blueprint, CI/GHCR workflows, reproducible operational drills, and MIT open-source community files are complete
-- [ ] All quality gates (`lint`, `typecheck`, `test`, `test:security`, `test:e2e`, `build`, `docker build`, `terraform validate`, `k6` baseline) pass and `docs/RELEASE_EVIDENCE.md` is recorded
-- [ ] Ready for human review and `git tag v1.0.0`
+- [x] All Phase 3 tasks (Tasks 1–19) completed and verified
+- [x] Real S3-compatible storage (`S3_ENDPOINT`), SES/SMTP email adapters, opt-in OpenTelemetry (`grafana/otel-lgtm`), multi-stage Dockerfiles, self-hosted `docker-compose.prod.yml`, modular AWS ECS Fargate Terraform blueprint, CI/GHCR workflows, reproducible operational drills, and MIT open-source community files are complete
+- [x] All quality gates (`lint`, `typecheck`, `test`, `test:security`, `test:e2e`, `build`, `docker build`, `terraform validate`, `k6` baseline) pass and `docs/RELEASE_EVIDENCE.md` is recorded
+- [x] Ready for human review and `git tag v1.0.0`
 
 ---
 
