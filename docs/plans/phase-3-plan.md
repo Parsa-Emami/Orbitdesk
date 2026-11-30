@@ -54,11 +54,11 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 - [x] **Checkpoint 3:** Immutable Container Builds & Fresh Self-Hosted Stack Verification
 
 ### Wave 4: Modular AWS ECS Fargate Terraform Blueprint
-- [ ] **Task 10:** Build Terraform Network & Data Modules (`network`, `rds`, `redis`)
-- [ ] **Task 11:** Build Terraform Storage, Messaging & Registry Modules (`storage`, `ses`, `ecr`)
-- [ ] **Task 12:** Build Terraform Compute & Ingress Module (`ecs-alb`) for `web`, `api`, `worker` & `migrate`
-- [ ] **Task 13:** Assemble `envs/staging` Composition with Parameterized S3 Backend & Example Files
-- [ ] **Checkpoint 4:** Terraform Formatting & Validation (`terraform fmt` / `terraform validate`)
+- [x] **Task 10:** Build Terraform Network & Data Modules (`network`, `rds`, `redis`)
+- [x] **Task 11:** Build Terraform Storage, Messaging & Registry Modules (`storage`, `ses`, `ecr`)
+- [x] **Task 12:** Build Terraform Compute & Ingress Module (`ecs-alb`) for `web`, `api`, `worker` & `migrate`
+- [x] **Task 13:** Assemble `envs/staging` Composition with Parameterized S3 Backend & Example Files
+- [x] **Checkpoint 4:** Terraform Formatting & Validation (`terraform fmt` / `terraform validate`)
 
 ### Wave 5: CI/CD Release Pipeline, Operational Drills & SLO Evidence
 - [ ] **Task 14:** Add CI `docker build` / `terraform validate` Jobs and `ghcr.io` Release Workflow
@@ -454,9 +454,9 @@ Ensure all metric helpers remain completely safe no-ops when the OTel SDK is dis
 ---
 
 ## Checkpoint 4: After Tasks 10–13
-- [ ] `terraform fmt -check -recursive infra/terraform` passes
-- [ ] `terraform -chdir=infra/terraform/envs/staging init -backend=false && terraform -chdir=infra/terraform/envs/staging validate` passes
-- [ ] `infra/kubernetes/README.md` remains intact as the explicit deferred placeholder ([ADR-0006](../adr/0006-ecs-fargate-staging-over-eks.md))
+- [x] `terraform fmt -check -recursive infra/terraform` passes
+- [x] `terraform -chdir=infra/terraform/envs/staging init -backend=false && terraform -chdir=infra/terraform/envs/staging validate` passes
+- [x] `infra/kubernetes/README.md` remains intact as the explicit deferred placeholder ([ADR-0006](../adr/0006-ecs-fargate-staging-over-eks.md))
 
 ---
 

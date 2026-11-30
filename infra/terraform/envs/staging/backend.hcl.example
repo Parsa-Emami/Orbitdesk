@@ -1,0 +1,5 @@
+bucket         = "your-org-orbitdesk-tfstate"
+key            = "staging/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "your-org-orbitdesk-tfstate-lock"
+encrypt        = true
