@@ -57,7 +57,6 @@ jobs:
       S3_BUCKET_NAME: orbitdesk-ci-attachments
       S3_REGION: us-east-1
       OTEL_SERVICE_NAME: orbitdesk-api
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://localhost:4318
       LOG_LEVEL: warn
 
     steps:
@@ -111,3 +110,54 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/api.Dockerfile
+          push: false
+          tags: orbitdesk-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/docker/web.Dockerfile
+          push: false
+          tags: orbitdesk-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  terraform:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.x'
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Terraform Init (Staging)
+        run: terraform -chdir=infra/terraform/envs/staging init -backend=false
+
+      - name: Terraform Validate (Staging)
+        run: terraform -chdir=infra/terraform/envs/staging validate
