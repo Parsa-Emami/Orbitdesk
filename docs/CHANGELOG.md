@@ -4,7 +4,13 @@ All notable changes to Orbitdesk are documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
 ### Added
+- Open-source `v1.0.0` community packaging: MIT `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md` (GitHub Private Vulnerability Reporting), and `.github/` Issue & Pull Request templates.
+- Production object storage (`S3_ENDPOINT` via `@aws-sdk/client-s3`) and outbound email (`ses` via `@aws-sdk/client-ses` + generic `smtp`) adapters wired through strict Zod env validation.
+- OpenTelemetry SDK instrumentation (`apps/api` `server` & `worker`, `apps/web`) with OTLP/HTTP export, correlated `pino` JSON logs, custom invariant metrics, and local `otel` / `storage` / `mail` Compose profiles.
+- Multi-stage Dockerfiles (`infra/docker/api.Dockerfile`, `infra/docker/web.Dockerfile`), self-hosted `infra/docker/docker-compose.prod.yml`, modular AWS ECS Fargate Terraform blueprint (`infra/terraform/`), CI/GHCR release pipeline, and reproducible `drill:restore` / `drill:rollback` operational drills (`docs/RUNBOOKS.md`, `docs/RELEASE_EVIDENCE.md`).
 - `k6` load baseline script (`tests/load/baseline.js` wired to `npm run test:load`, enforcing `http_req_failed < 0.5%` and `p(95) < 250ms` across authenticated workspace queue reads, `?q=` search, detail reads, notifications, and optional task creation) and updated `.github/workflows/ci.yml` to run `npm run test:security` with `REQUIRE_SECURITY_INFRA=true`.
 - Expanded Playwright E2E and accessibility suite (`tests/e2e/approvals-and-notifications.spec.ts`, `tests/e2e/comments-attachments-search.spec.ts`, and `tests/e2e/keyboard-and-a11y.spec.ts`) covering the full atomic approval lifecycle, live worker-delivered notifications, append-only comments, attachment upload/download and disallowed MIME errors, workspace-scoped `?q=` search isolation, and zero `@axe-core/playwright` WCAG 2.2 AA violations.
 - STRIDE threat model ([docs/THREAT_MODEL.md](THREAT_MODEL.md)), updated security checklist ([docs/SECURITY.md](SECURITY.md)), and automated negative security suite (`tests/security/http-and-rbac-boundaries.security.test.ts` and `tests/security/postgres-redis-isolation.security.test.ts` wired to `npm run test:security`) verifying cross-workspace isolation (`403`/`404` & SQL composite FKs), session/CSRF boundaries, RBAC/self-approval/Last-Owner/`in_review` guards, attachment path-traversal/MIME/size checks, and sliding-window rate limits.

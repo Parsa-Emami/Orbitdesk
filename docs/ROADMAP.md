@@ -6,7 +6,7 @@
 |---|---|---|---|
 | **30 days (`NOW`)** | Completed | Bootstrap monorepo, strict TypeScript, Compose and CI. Add sessions, membership and core work-item lifecycle. | A workspace member completes one authenticated core journey, with cross-workspace denial and keyboard checks. |
 | **60 days (`NEXT`)** | Completed | Add comments, approvals, notifications, jobs, search, OpenAPI, Playwright, threat model, security suite and k6 baseline. | Approval and membership rules pass integration, security and browser tests. Job retries and search scoping are demonstrable. |
-| **90 days (`LATER` — `v1.0.0`)** | In Progress | Add S3/SES/SMTP adapters, OpenTelemetry (`grafana/otel-lgtm`), self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, CI/GHCR release pipeline, operational drills and open-source packaging. | Fresh self-hosted deployment, `terraform validate`, OTel + SLO verification, reproducible restore/rollback drills and open-source community files pass. |
+| **90 days (`LATER` — `v1.0.0`)** | Completed | Add S3/SES/SMTP adapters, OpenTelemetry (`grafana/otel-lgtm`), self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, CI/GHCR release pipeline, operational drills and open-source packaging. | Fresh self-hosted deployment, `terraform validate`, OTel + SLO verification, reproducible restore/rollback drills and open-source community files pass. |
 
 ---
 

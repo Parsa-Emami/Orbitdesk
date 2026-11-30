@@ -67,10 +67,10 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 - [x] **Checkpoint 5:** CI Pipelines, Operational Drills & SLO Verification Evidence
 
 ### Wave 6: Open-Source `v1.0.0` Community Packaging & Final Release Prep
-- [ ] **Task 17:** Add Open-Source Root Community Files (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md`)
-- [ ] **Task 18:** Add GitHub Issue & Pull Request Templates (`.github/`)
-- [ ] **Task 19:** Finalize `v1.0.0` Release Metadata, Docs Sync (`README.md`, `CHANGELOG.md`, `ROADMAP.md`, `AGENTS.md`) & Full Verification Gate
-- [ ] **Final Checkpoint:** Milestone 3 (`v1.0.0` Open-Source Release) Complete
+- [x] **Task 17:** Add Open-Source Root Community Files (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md`)
+- [x] **Task 18:** Add GitHub Issue & Pull Request Templates (`.github/`)
+- [x] **Task 19:** Finalize `v1.0.0` Release Metadata, Docs Sync (`README.md`, `CHANGELOG.md`, `ROADMAP.md`, `AGENTS.md`) & Full Verification Gate
+- [x] **Final Checkpoint:** Milestone 3 (`v1.0.0` Open-Source Release) Complete
 
 ---
 

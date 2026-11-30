@@ -2,7 +2,7 @@
 
 A multi-tenant open-source workspace platform for team requests, tasks, and atomic approvals.
 
-**Status** — Milestones 1 and 2 (identity, multi-tenant workspaces, work items, atomic approvals, comments, attachments, full-text search, transactional outbox notifications, OpenAPI 3.1, negative security suite, Playwright E2E/a11y, and k6 load baseline) are complete. Milestone 3 (`v1.0.0` open-source release: S3/SES/SMTP adapters, OpenTelemetry, self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, operational drills, and community packaging) is in progress.
+**Status** — Milestones 1, 2, and 3 (`v1.0.0` open-source release) are complete: identity, multi-tenant workspaces, work items, atomic approvals, comments, attachments, full-text search, transactional outbox notifications, S3/SES/SMTP adapters, OpenTelemetry, self-hosted Docker Compose, AWS ECS Fargate Terraform blueprint, operational drills, and open-source community packaging.
 
 ## Product Scope
 
@@ -46,9 +46,10 @@ A member can act only within an authorized workspace. Approval transitions are v
 
 ## Open Source & Community
 
-- **License:** MIT (to be added in `LICENSE` for the `v1.0.0` release).
-- **Contributing:** Contribution guidelines (`CONTRIBUTING.md`), code of conduct (`CODE_OF_CONDUCT.md`), and issue/PR templates are part of the Milestone 3 (`v1.0.0`) open-source release.
-- **Security:** Vulnerability reports are handled via GitHub Private Vulnerability Reporting (Security Advisories); see [docs/SECURITY.md](docs/SECURITY.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for architecture security controls.
+- **License:** [MIT License](LICENSE)
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, local quickstart, verification commands, and PR expectations.
+- **Code of Conduct:** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) (Contributor Covenant v2.1).
+- **Security:** Report vulnerabilities privately via GitHub Private Vulnerability Reporting (Security Advisories) as described in [SECURITY.md](SECURITY.md); see [docs/SECURITY.md](docs/SECURITY.md) and [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for architecture security controls.
 
 ## Repository & Documentation Guide
 
@@ -73,5 +74,7 @@ A member can act only within an authorized workspace. Approval transitions are v
   - [Threat Model (STRIDE)](docs/THREAT_MODEL.md)
   - [Environment Configuration](docs/ENVIRONMENT.md)
   - [Deployment & Rollback](docs/DEPLOYMENT.md)
+  - [Operational Runbooks](docs/RUNBOOKS.md)
+  - [Release Evidence (`v1.0.0`)](docs/RELEASE_EVIDENCE.md)
   - [Observability & SLOs](docs/OBSERVABILITY.md)
   - [Agent Rules](AGENTS.md)

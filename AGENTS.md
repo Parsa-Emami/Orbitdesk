@@ -10,6 +10,7 @@
 - **Test:** `npm test` (unit/integration), `npm run test:security`, `npm run test:e2e`, `npm run test:load`
 - **Lint / Typecheck:** `npm run lint` / `npm run typecheck`
 - **Build:** `npm run build`
+- **Drills:** `npm run drill:restore`, `npm run drill:rollback`
 
 ## Working Conventions
 - Keep changes focused and minimal; do not refactor unrelated code.
