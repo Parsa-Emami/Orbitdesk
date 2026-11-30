@@ -19,7 +19,8 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "drill:restore": "tsx scripts/drills/db-restore-drill.ts"
+    "drill:restore": "tsx scripts/drills/db-restore-drill.ts",
+    "drill:rollback": "tsx scripts/drills/image-rollback-drill.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",

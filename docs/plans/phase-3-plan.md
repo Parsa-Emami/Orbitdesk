@@ -61,10 +61,10 @@ Phase 3 (Days 61–90) completes Orbitdesk's journey to its first public open-so
 - [x] **Checkpoint 4:** Terraform Formatting & Validation (`terraform fmt` / `terraform validate`)
 
 ### Wave 5: CI/CD Release Pipeline, Operational Drills & SLO Evidence
-- [ ] **Task 14:** Add CI `docker build` / `terraform validate` Jobs and `ghcr.io` Release Workflow
-- [ ] **Task 15:** Author Reproducible Database Backup/Restore Drill Script & Operational Runbook (`docs/RUNBOOKS.md`)
-- [ ] **Task 16:** Execute Immutable Image Rollback Drill, `k6` SLO Baseline & Record Release Evidence
-- [ ] **Checkpoint 5:** CI Pipelines, Operational Drills & SLO Verification Evidence
+- [x] **Task 14:** Add CI `docker build` / `terraform validate` Jobs and `ghcr.io` Release Workflow
+- [x] **Task 15:** Author Reproducible Database Backup/Restore Drill Script & Operational Runbook (`docs/RUNBOOKS.md`)
+- [x] **Task 16:** Execute Immutable Image Rollback Drill, `k6` SLO Baseline & Record Release Evidence
+- [x] **Checkpoint 5:** CI Pipelines, Operational Drills & SLO Verification Evidence
 
 ### Wave 6: Open-Source `v1.0.0` Community Packaging & Final Release Prep
 - [ ] **Task 17:** Add Open-Source Root Community Files (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, root `SECURITY.md`)
@@ -538,8 +538,8 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 ---
 
 ## Checkpoint 5: After Tasks 14–16
-- [ ] CI workflow checks (`docker build`, `terraform validate`) and `release.yml` (`ghcr.io`) are committed and validated
-- [ ] `docs/RUNBOOKS.md` and `docs/RELEASE_EVIDENCE.md` contain reproducible, verified evidence for restore, rollback, OTel, and `k6` SLOs
+- [x] CI workflow checks (`docker build`, `terraform validate`) and `release.yml` (`ghcr.io`) are committed and validated
+- [x] `docs/RUNBOOKS.md` and `docs/RELEASE_EVIDENCE.md` contain reproducible, verified evidence for restore, rollback, OTel, and `k6` SLOs
 
 ---
 
