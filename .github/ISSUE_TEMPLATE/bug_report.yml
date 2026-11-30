@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Orbitdesk
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug!
+        **Security notice:** If you are reporting a security vulnerability, please do **not** open a public issue. Follow [SECURITY.md](../../SECURITY.md) to report it privately via GitHub Security Advisories.
+  - type: input
+    id: version
+    attributes:
+      label: Version or Commit
+      description: Release tag, branch, or commit SHA where you observed the issue.
+      placeholder: e.g. v0.1.0 or abc1234
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: Where is Orbitdesk running?
+      options:
+        - local
+        - docker-compose
+        - aws-ecs
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction Steps
+      description: Minimal steps to reproduce the behavior.
+      placeholder: |
+        1. Navigate to...
+        2. Submit...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Request ID
+      description: Relevant server/worker logs, RFC 9457 error payload, or `requestId` / `traceId` (sanitize any secrets or tokens).
+      render: text
+    validations:
+      required: false

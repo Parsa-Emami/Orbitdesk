@@ -1,0 +1,30 @@
+name: Feature Request
+description: Propose a new capability or improvement for Orbitdesk
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before proposing a feature, please review [GLOSSARY.md](../../GLOSSARY.md) for canonical domain terminology and [docs/PRD.md](../../docs/PRD.md) for project scope and non-goals.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What problem are you trying to solve, and for which role/persona?
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Proposed Workflow
+      description: Describe the desired behavior, API/UI changes, or user journey.
+    validations:
+      required: true
+  - type: textarea
+    id: alignment
+    attributes:
+      label: Domain & Scope Alignment
+      description: How does this align with canonical domain terms in `GLOSSARY.md` and the non-goals in `docs/PRD.md`?
+    validations:
+      required: true
