@@ -28,13 +28,15 @@
 6. **Verify Release Evidence:** Execute smoke tests, record commit SHA, synthetic fixture version, and observed SLO metrics as required by [ROADMAP.md](ROADMAP.md).
 
 ## 3. Rollback & Restore Drills
+See [RUNBOOKS.md](RUNBOOKS.md) for copy-pasteable operational commands covering local restore drills (`npm run drill:restore`), AWS RDS Point-in-Time Recovery (PITR), self-hosted image rollback, and AWS ECS task-definition rollback.
+
 - **Application Rollback (Immutable Image Tag):**
   1. Pin `orbitdesk-api`, `orbitdesk-worker`, and `orbitdesk-web` back to the previous known-good Git SHA / container image digest (in `docker-compose.prod.yml` env/image tags for self-hosted, or Terraform/ECS task definitions on AWS).
   2. Verify `/api/health/ready` returns `200 OK` and run the critical-flow smoke check.
 - **Database Restore Drill (Local Reproducible & AWS RDS PITR):**
   - **Local Reproducible Drill (Open-Source Verification):**
-    1. Run the backup/restore drill script against the local Docker Compose PostgreSQL container (`pg_dump -Fc` snapshot → restore into a clean temporary database/container).
-    2. Execute integrity verification queries confirming `workspaces`, `work_items`, `approvals`, and `audit_entries` counts and composite FK invariants, and record elapsed restore duration (RTO).
+    1. Run `npm run drill:restore` against the local Docker Compose PostgreSQL container (`pg_dump -Fc` snapshot → restore into a clean temporary database).
+    2. Confirm `workspaces`, `work_items`, `approvals`, and `audit_entries` counts and composite FK invariants match, and record elapsed restore duration (RTO).
   - **AWS RDS PITR / Snapshot Drill (Cloud Deployers):**
     1. Restore the latest RDS automated snapshot or Point-in-Time Recovery (PITR) target to an isolated temporary RDS instance (`orbitdesk-staging-restore-drill`).
     2. Run the same integrity verification queries and record observed RTO and RPO.
