@@ -613,7 +613,7 @@ Also create `.github/workflows/release.yml` triggered on `v*` git tags (and manu
 **Verification:**
 - [x] Full gate: `npm run lint && npm run typecheck && npm test && npm run test:security && npm run build && npm run test:e2e`
 - [x] Infra gate: `terraform fmt -check -recursive infra/terraform && terraform -chdir=infra/terraform/envs/staging validate`
-- [ ] Manual check: Run a final read-only `/my-docs-audit` pass confirming `Verdict: PASS` before cutting the `v1.0.0` tag.
+- [x] Manual check: Run a final read-only `/my-docs-audit` pass confirming `Verdict: PASS` before cutting the `v1.0.0` tag.
 
 **Dependencies:** Task 14, Task 16, Task 18
 

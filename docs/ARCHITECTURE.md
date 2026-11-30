@@ -37,8 +37,12 @@
 ```text
 .
 ├── AGENTS.md
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
 ├── GLOSSARY.md
+├── LICENSE
 ├── README.md
+├── SECURITY.md
 ├── apps/
 │   ├── api/
 │   │   └── src/
@@ -62,6 +66,8 @@
 │   ├── docker/                      # Local Compose (Postgres, Redis, optional otel/storage/mail), prod Compose & Dockerfiles
 │   ├── terraform/                   # Modular AWS blueprint (ECS Fargate, ALB, RDS, ElastiCache, S3, SES)
 │   └── kubernetes/                  # Optional later manifests (deferred beyond 90-day roadmap per ADR-0006)
+├── scripts/
+│   └── drills/                      # Reproducible DB restore (`drill:restore`) & image rollback (`drill:rollback`) scripts
 ├── tests/
 │   ├── e2e/                         # Playwright core work journeys, keyboard paths and decision states
 │   ├── load/                        # k6 controlled API and database load baseline
