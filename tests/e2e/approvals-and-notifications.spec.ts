@@ -24,14 +24,17 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
 
   test.beforeAll(() => {
     workerProcess = spawn('npx', ['tsx', 'apps/api/src/worker.ts'], {
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       shell: process.platform === 'win32',
       env: {
         ...process.env,
         DATABASE_URL: process.env['DATABASE_URL'] ?? DEFAULT_DATABASE_URL,
         REDIS_URL: process.env['REDIS_URL'] ?? DEFAULT_REDIS_URL,
-        LOG_LEVEL: 'silent',
+        LOG_LEVEL: 'error',
       },
+    });
+    workerProcess.stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(`[e2e-worker-stderr] ${chunk.toString()}`);
     });
   });
 
@@ -86,7 +89,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
     await page.getByLabel('Approver').selectOption(ACME_USER_IDS.admin);
     await page.getByRole('button', { name: 'Request Approval' }).click();
 
-    await expect(page.getByText('In Review', { exact: true })).toBeVisible();
+    await expect(page.getByText('In Review', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('v2', { exact: true })).toBeVisible();
     await expect(page.getByText('Pending', { exact: true })).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Submitted for approval (v2).');
@@ -117,7 +120,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
     await rationaleField.fill('Please include rollback window.');
     await page.getByRole('button', { name: 'Request Changes' }).click();
 
-    await expect(page.getByText('Open', { exact: true })).toBeVisible();
+    await expect(page.getByText('Open', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('v3', { exact: true })).toBeVisible();
     await expect(page.getByText('Changes Requested', { exact: true })).toBeVisible();
     await expect(page.getByText('approval.decided').first()).toBeVisible();
@@ -130,7 +133,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
 
     await page.getByLabel('Approver').selectOption(ACME_USER_IDS.admin);
     await page.getByRole('button', { name: 'Request Approval' }).click();
-    await expect(page.getByText('In Review', { exact: true })).toBeVisible();
+    await expect(page.getByText('In Review', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('v4', { exact: true })).toBeVisible();
 
     // Switch to Admin and Approve -> Completed (v5)
@@ -142,7 +145,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
     await page.getByLabel('Rationale').fill('Rollback window verified.');
     await page.getByRole('button', { name: 'Approve' }).click();
 
-    await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('v5', { exact: true })).toBeVisible();
     await expect(page.getByText('Approved', { exact: true })).toBeVisible();
     await expect(page.getByText('approval.decided').first()).toBeVisible();
@@ -162,7 +165,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
 
     await page.getByLabel('Approver').selectOption(ACME_USER_IDS.admin);
     await page.getByRole('button', { name: 'Request Approval' }).click();
-    await expect(page.getByText('In Review', { exact: true })).toBeVisible();
+    await expect(page.getByText('In Review', { exact: true }).first()).toBeVisible();
 
     // 2. Bob approves AND posts a comment -> generates 2 outbox events targeting Carol
     await logoutViaUi(page);
@@ -172,7 +175,7 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
 
     await page.getByLabel('Rationale').fill('Approved for notification E2E.');
     await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+    await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
 
     await page.getByLabel('Add a comment').fill('Following up with deployment notes.');
     await page.getByRole('button', { name: 'Post Comment' }).click();

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { clearRateLimitKeys } from './global-setup.js';
 
 export const DEFAULT_DATABASE_URL = 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
 export const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6379';
@@ -36,6 +37,7 @@ export async function loginViaUi(
   email: string,
   password: string = SEED_PASSWORD,
 ): Promise<void> {
+  await clearRateLimitKeys(process.env['REDIS_URL'] ?? DEFAULT_REDIS_URL);
   await page.goto('/login');
   await page.getByLabel('Email address').fill(email);
   await page.getByLabel('Password').fill(password);

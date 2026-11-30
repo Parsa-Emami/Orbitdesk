@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ACME_USERS, createWorkItemViaUi, loginViaUi } from './helpers.js';
+import { ACME_USERS, ACME_WORKSPACE_ID, createWorkItemViaUi, loginViaUi } from './helpers.js';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -28,6 +28,10 @@ test.describe('Keyboard-Only Navigation & WCAG 2.2 AA Accessibility', () => {
     page,
   }) => {
     await loginViaUi(page, ACME_USERS.admin);
+    await page.request.post(`/api/workspaces/${ACME_WORKSPACE_ID}/notifications/read-all`, {
+      headers: { Origin: 'http://localhost:3000' },
+    });
+    await page.reload();
 
     // WCAG 2.2 AA scan on queue page
     await expectZeroA11yViolations(page);
@@ -96,6 +100,10 @@ test.describe('Keyboard-Only Navigation & WCAG 2.2 AA Accessibility', () => {
     page,
   }) => {
     await loginViaUi(page, ACME_USERS.admin);
+    await page.request.post(`/api/workspaces/${ACME_WORKSPACE_ID}/notifications/read-all`, {
+      headers: { Origin: 'http://localhost:3000' },
+    });
+    await page.reload();
 
     // 1. Notifications dialog: focus trigger, Enter to open, axe scan, Escape closes & restores focus
     const notifTrigger = page.getByRole('button', {
@@ -139,7 +147,7 @@ test.describe('Keyboard-Only Navigation & WCAG 2.2 AA Accessibility', () => {
     await requestApprovalBtn.focus();
     await page.keyboard.press('Enter');
 
-    await expect(page.getByText('In Review', { exact: true })).toBeVisible();
+    await expect(page.getByText('In Review', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Approval', level: 2 })).toBeFocused();
     await expectZeroA11yViolations(page);
   });

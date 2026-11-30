@@ -76,7 +76,9 @@ test.describe('Comments, Attachments, and Workspace-Scoped Full-Text Search', ()
       buffer: Buffer.from('<script>alert(1)</script>', 'utf8'),
     });
     await uploadBtn.click();
-    await expect(page.getByRole('alert')).toContainText('Unsupported File Type');
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Unsupported File Type' }),
+    ).toBeVisible();
 
     // 2. Allowed text/plain attachment -> uploads and persists
     const payload = 'Orbitdesk E2E attachment payload';
@@ -143,7 +145,7 @@ test.describe('Comments, Attachments, and Workspace-Scoped Full-Text Search', ()
     }
 
     // Clear search restores queue and removes ?q=
-    await page.getByRole('button', { name: 'Clear search' }).click();
+    await page.getByRole('button', { name: 'Clear search' }).first().click();
     await expect(page).not.toHaveURL(/[?&]q=/);
     await expect(page.getByRole('link', { name: ACME_SEED_WORK_ITEM_TITLE })).toBeVisible();
   });

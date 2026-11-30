@@ -5,7 +5,7 @@ const DEFAULT_DATABASE_URL = 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/or
 const DEFAULT_REDIS_URL = 'redis://127.0.0.1:6379';
 const RATE_LIMIT_KEY_PATTERNS = ['ratelimit:*', 'rl:*'] as const;
 
-async function clearRateLimitKeys(redisUrl: string): Promise<void> {
+export async function clearRateLimitKeys(redisUrl: string): Promise<void> {
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: 1,
     lazyConnect: true,
