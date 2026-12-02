@@ -19,14 +19,13 @@ interface InvariantCheck {
 
 const INVARIANT_CHECKS: readonly InvariantCheck[] = [
   {
-    name: 'work_items_requester_membership',
+    name: 'work_items_requester_user',
     query: `
       SELECT COUNT(*)::int AS count
       FROM work_items wi
-      LEFT JOIN memberships m
-        ON m.workspace_id = wi.workspace_id
-       AND m.user_id = wi.requester_id
-      WHERE m.user_id IS NULL
+      LEFT JOIN users u
+        ON u.id = wi.requester_id
+      WHERE u.id IS NULL
     `,
   },
   {
@@ -308,9 +307,9 @@ async function main(): Promise<void> {
         AND array_length(conkey, 1) >= 2
     `);
     const compositeFkCount = fkCatalogRes.rows[0]?.count ?? 0;
-    if (compositeFkCount < 3) {
+    if (compositeFkCount < 2) {
       throw new Error(
-        `Composite FK catalog check failed: expected >= 3 composite FKs on work_items/approvals, got ${compositeFkCount}`,
+        `Composite FK catalog check failed: expected >= 2 composite FKs on work_items/approvals, got ${compositeFkCount}`,
       );
     }
 

@@ -1,8 +1,15 @@
 import { z } from 'zod';
 
+export const DEV_SESSION_COOKIE_SECRET = 'dev-only-change-me-32-bytes-minimum-secret';
+
 const envBooleanSchema = z
   .enum(['true', 'false', '1', '0'])
   .transform((value) => value === 'true' || value === '1');
+const nonNegativeIntEnvSchema = z
+  .string()
+  .regex(/^\d+$/, 'Must be a non-negative integer')
+  .transform((value) => Number(value))
+  .refine((value) => Number.isSafeInteger(value) && value >= 0, 'Must be a non-negative integer');
 
 const optionalEnvStringSchema = z
   .string()
@@ -24,11 +31,13 @@ export const apiEnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    TRUST_PROXY_HOPS: nonNegativeIntEnvSchema.default('0'),
+    APP_URL: optionalEnvUrlSchema,
     ALLOWED_ORIGINS: z.string().min(1).default('http://localhost:3000'),
     DATABASE_URL: z.string().url(),
     REDIS_URL: z.string().url(),
     SESSION_COOKIE_NAME: z.string().min(1).default('orbitdesk_session'),
-    SESSION_COOKIE_SECRET: z.string().min(32).default('dev-only-change-me-32-bytes-minimum-secret'),
+    SESSION_COOKIE_SECRET: z.string().min(32).default(DEV_SESSION_COOKIE_SECRET),
     SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168),
     STORAGE_DRIVER: z.enum(['stub', 's3']).default('stub'),
     LOCAL_STORAGE_DIR: z.string().min(1).default('./tmp/uploads'),
@@ -77,6 +86,16 @@ export const apiEnvSchema = z
         }
       }
     }
+    if (
+      parsed.NODE_ENV === 'production' &&
+      parsed.SESSION_COOKIE_SECRET === DEV_SESSION_COOKIE_SECRET
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SESSION_COOKIE_SECRET'],
+        message: 'SESSION_COOKIE_SECRET must not use the development default in production',
+      });
+    }
   })
   .transform((parsed) => ({
     ...parsed,
@@ -84,6 +103,13 @@ export const apiEnvSchema = z
   }));
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
+
+export function resolveAppBaseUrl(env: Pick<ApiEnv, 'APP_URL' | 'ALLOWED_ORIGINS'>): string {
+  const firstAllowedOrigin = env.ALLOWED_ORIGINS.split(',')
+    .map((origin) => origin.trim())
+    .find((origin) => origin.length > 0);
+  return (env.APP_URL ?? firstAllowedOrigin ?? 'http://localhost:3000').replace(/\/+$/, '');
+}
 
 export function parseEnv(raw: Record<string, string | undefined>): ApiEnv {
   return apiEnvSchema.parse(raw);

@@ -257,15 +257,16 @@ describe('Negative Security Suite: PostgreSQL 16 + Redis 7 Isolation & Governanc
     expect(itemARes.status).toBe(201);
     const itemAId = itemARes.body.data.workItem.id as string;
 
-    // Cross-workspace work_item requester_id (ownerB is not a member of wsA)
+    // Cross-workspace work_item assignee_id (ownerB is not a member of wsA)
     await expect(
       db
         .insertInto('work_items')
         .values({
           workspace_id: wsA,
           kind: 'task',
-          title: 'Cross-tenant requester',
-          requester_id: ownerB.userId,
+          title: 'Cross-tenant assignee',
+          requester_id: ownerA.userId,
+          assignee_id: ownerB.userId,
         })
         .execute(),
     ).rejects.toMatchObject({ code: '23503' });
@@ -443,7 +444,20 @@ describe('Negative Security Suite: PostgreSQL 16 + Redis 7 Isolation & Governanc
       .expect(403);
     expect(problemDetailsSchema.parse(decideDenied.body).code).toBe('INSUFFICIENT_ROLE');
 
-    // Remove member atomically clears work_items.assignee_id and revokes workspace access
+    // Admin also authors a Work Item so removal proves authored history survives membership deletion
+    const adminAuthoredRes = await request(testApp)
+      .post(`/api/workspaces/${wsId}/work-items`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie)
+      .send({
+        kind: 'task',
+        title: 'Admin authored task',
+        description: 'Persists after admin removal',
+      })
+      .expect(201);
+    const adminAuthoredWorkItemId = adminAuthoredRes.body.data.workItem.id as string;
+
+    // Remove member atomically clears work_items.assignee_id, preserves authored requester_id, and revokes workspace access
     await request(testApp)
       .delete(`/api/workspaces/${wsId}/members/${admin.userId}`)
       .set('Origin', ALLOWED_ORIGIN)
@@ -457,6 +471,14 @@ describe('Negative Security Suite: PostgreSQL 16 + Redis 7 Isolation & Governanc
       .where('id', '=', workItemId)
       .executeTakeFirstOrThrow();
     expect(itemAfterRemoval.assignee_id).toBeNull();
+
+    const adminAuthoredAfterRemoval = await db
+      .selectFrom('work_items')
+      .select('requester_id')
+      .where('workspace_id', '=', wsId)
+      .where('id', '=', adminAuthoredWorkItemId)
+      .executeTakeFirstOrThrow();
+    expect(adminAuthoredAfterRemoval.requester_id).toBe(admin.userId);
 
     const removedAccess = await request(testApp)
       .get(`/api/workspaces/${wsId}/work-items`)

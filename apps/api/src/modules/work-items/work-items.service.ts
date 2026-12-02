@@ -7,6 +7,7 @@ import type {
   UpdateWorkItemResponse,
   WorkItem,
   WorkItemDetailResponse,
+  WorkspaceRole,
 } from '@orbitdesk/contracts';
 import type { Kysely } from 'kysely';
 import type { Database } from '../../db/types.js';
@@ -27,6 +28,11 @@ export interface WorkItemsServiceDependencies {
   auditRepo?: AuditRepo;
 }
 
+export interface WorkItemMutationActor {
+  userId: string;
+  role: WorkspaceRole;
+}
+
 export interface WorkItemsService {
   createWorkItem(
     workspaceId: string,
@@ -37,7 +43,7 @@ export interface WorkItemsService {
   getWorkItemDetail(workspaceId: string, workItemId: string): Promise<WorkItemDetailResponse>;
   updateWorkItem(
     workspaceId: string,
-    actorUserId: string,
+    actor: WorkItemMutationActor,
     workItemId: string,
     input: UpdateWorkItemRequest,
   ): Promise<UpdateWorkItemResponse>;
@@ -83,7 +89,19 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
         input.dueAt !== undefined && input.dueAt !== null ? new Date(input.dueAt) : null;
 
       return deps.db.transaction().execute(async (trx) => {
-        if (assigneeId !== null) {
+        const isRequesterMember = await workItemsRepo.isWorkspaceMember(
+          workspaceId,
+          actorUserId,
+          trx,
+        );
+        if (!isRequesterMember) {
+          throw new AppError({
+            code: 'WORKSPACE_ACCESS_DENIED',
+            detail: 'Requester must be a member of this workspace.',
+          });
+        }
+
+        if (assigneeId !== null && assigneeId !== actorUserId) {
           const isMember = await workItemsRepo.isWorkspaceMember(workspaceId, assigneeId, trx);
           if (!isMember) {
             throw new AppError({
@@ -170,7 +188,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
 
     async updateWorkItem(
       workspaceId: string,
-      actorUserId: string,
+      actor: WorkItemMutationActor,
       workItemId: string,
       input: UpdateWorkItemRequest,
     ): Promise<UpdateWorkItemResponse> {
@@ -180,6 +198,17 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
           throw new AppError({
             code: 'RESOURCE_NOT_FOUND',
             detail: 'Work item not found.',
+          });
+        }
+
+        if (
+          actor.role === 'member' &&
+          actor.userId !== existing.requesterId &&
+          actor.userId !== existing.assigneeId
+        ) {
+          throw new AppError({
+            code: 'INSUFFICIENT_ROLE',
+            detail: 'Members may only update work items they requested or are assigned to.',
           });
         }
 
@@ -206,7 +235,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
               : null;
 
         if (existing.version === input.version) {
-          assertValidWorkItemPatch(existing.status, input.status);
+          assertValidWorkItemPatch(existing.status, existing.kind, input.status);
 
           if (assigneeId !== null && assigneeId !== existing.assigneeId) {
             const isMember = await workItemsRepo.isWorkspaceMember(workspaceId, assigneeId, trx);
@@ -257,7 +286,7 @@ export function createWorkItemsService(deps: WorkItemsServiceDependencies): Work
 
         const auditEntry = await appendAuditEntry(trx, {
           workspaceId,
-          actorUserId,
+          actorUserId: actor.userId,
           entityType: 'work_item',
           entityId: updated.id,
           action,

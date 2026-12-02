@@ -809,4 +809,90 @@ describe('membership listing, role updates, removal, and Last-Owner Guard integr
     expect(adminWorkItemA.assignee_id).toBeNull();
     expect(memberWorkItemB.assignee_id).toBe(member.userId);
   });
+
+  it('allows removing or self-leaving members who authored Work Items while preserving requester_id history', async () => {
+    const app = buildTestApp();
+    const owner = await registerUser(app, 'test-mem-req-owner@example.com', 'Req Owner');
+    const admin = await registerUser(app, 'test-mem-req-admin@example.com', 'Req Admin');
+    const member = await registerUser(app, 'test-mem-req-member@example.com', 'Req Member');
+
+    const wsId = await createWorkspace(app, owner.cookie, 'test-mem-req-ws', 'Req WS');
+    await addMembership(wsId, admin.userId, 'admin');
+    await addMembership(wsId, member.userId, 'member');
+
+    // Member creates a work item (and is assigned to it)
+    const memberItemRes = await request(app)
+      .post(`/api/workspaces/${wsId}/work-items`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', member.cookie)
+      .send({
+        kind: 'request',
+        title: 'Member authored request',
+        description: 'Created by a member who will be removed',
+        assigneeId: member.userId,
+      });
+    expect(memberItemRes.status).toBe(201);
+    const memberItem = createWorkItemSuccessEnvelopeSchema.parse(memberItemRes.body).data.workItem;
+
+    // Admin creates a work item
+    const adminItemRes = await request(app)
+      .post(`/api/workspaces/${wsId}/work-items`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie)
+      .send({
+        kind: 'task',
+        title: 'Admin authored task',
+        description: 'Created by an admin who will self-leave',
+      });
+    expect(adminItemRes.status).toBe(201);
+    const adminItem = createWorkItemSuccessEnvelopeSchema.parse(adminItemRes.body).data.workItem;
+
+    // Owner removes member who authored a Work Item -> 204
+    const removeMemberRes = await request(app)
+      .delete(`/api/workspaces/${wsId}/members/${member.userId}`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', owner.cookie);
+    expect(removeMemberRes.status).toBe(204);
+
+    // Admin who authored a Work Item self-leaves -> 204
+    const adminSelfLeaveRes = await request(app)
+      .delete(`/api/workspaces/${wsId}/members/${admin.userId}`)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Cookie', admin.cookie);
+    expect(adminSelfLeaveRes.status).toBe(204);
+
+    // Both work items survive with original requester_id intact and removed assignee cleared
+    const [memberItemRow, adminItemRow] = await Promise.all([
+      dbClient.db
+        .selectFrom('work_items')
+        .select(['requester_id', 'assignee_id'])
+        .where('workspace_id', '=', wsId)
+        .where('id', '=', memberItem.id)
+        .executeTakeFirstOrThrow(),
+      dbClient.db
+        .selectFrom('work_items')
+        .select(['requester_id', 'assignee_id'])
+        .where('workspace_id', '=', wsId)
+        .where('id', '=', adminItem.id)
+        .executeTakeFirstOrThrow(),
+    ]);
+
+    expect(memberItemRow.requester_id).toBe(member.userId);
+    expect(memberItemRow.assignee_id).toBeNull();
+    expect(adminItemRow.requester_id).toBe(admin.userId);
+    expect(adminItemRow.assignee_id).toBeNull();
+
+    // Both removed users immediately lose workspace access
+    const memberDenied = await request(app)
+      .get(`/api/workspaces/${wsId}/work-items`)
+      .set('Cookie', member.cookie);
+    expect(memberDenied.status).toBe(403);
+    expect(problemDetailsSchema.parse(memberDenied.body).code).toBe('WORKSPACE_ACCESS_DENIED');
+
+    const adminDenied = await request(app)
+      .get(`/api/workspaces/${wsId}/work-items`)
+      .set('Cookie', admin.cookie);
+    expect(adminDenied.status).toBe(403);
+    expect(problemDetailsSchema.parse(adminDenied.body).code).toBe('WORKSPACE_ACCESS_DENIED');
+  });
 });

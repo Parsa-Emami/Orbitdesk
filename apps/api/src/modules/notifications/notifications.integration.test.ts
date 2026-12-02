@@ -9,6 +9,7 @@ import {
   markNotificationReadSuccessEnvelopeSchema,
   problemDetailsSchema,
 } from '@orbitdesk/contracts';
+import { sql } from 'kysely';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../app.js';
@@ -166,7 +167,7 @@ describe('workspace-scoped notifications API integration', () => {
         title: input.title ?? 'Approval requested',
         body: 'Please review this work item.',
         read_at: input.readAt !== undefined ? new Date(input.readAt) : null,
-        created_at: new Date(input.createdAt),
+        created_at: sql<Date>`${input.createdAt}::timestamptz`,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -333,6 +334,59 @@ describe('workspace-scoped notifications API integration', () => {
     expect(page.items).toHaveLength(100);
     expect(page.unreadCount).toBe(101);
     expect(page.nextCursor).not.toBeNull();
+  });
+
+  it('preserves microsecond timestamps in notification cursor pagination without skipping rows in the same millisecond', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `notif-us-${suffix}@example.com`, 'Microsecond Owner');
+    const workspaceId = await createWorkspace(app, owner.cookie, `notif-us-${suffix}`, 'US WS');
+
+    const oldest = await seedNotification({
+      workspaceId,
+      recipientUserId: owner.userId,
+      createdAt: '2026-11-25T10:00:00.123100Z',
+      title: 'Step 1',
+    });
+    const middle = await seedNotification({
+      workspaceId,
+      recipientUserId: owner.userId,
+      createdAt: '2026-11-25T10:00:00.123500Z',
+      title: 'Step 2',
+    });
+    const newest = await seedNotification({
+      workspaceId,
+      recipientUserId: owner.userId,
+      createdAt: '2026-11-25T10:00:00.123900Z',
+      title: 'Step 3',
+    });
+
+    const page1Res = await request(app)
+      .get(`/api/workspaces/${workspaceId}/notifications`)
+      .query({ limit: 1 })
+      .set('Cookie', owner.cookie);
+    expect(page1Res.status).toBe(200);
+    const page1 = listNotificationsSuccessEnvelopeSchema.parse(page1Res.body).data;
+    expect(page1.items.map((item) => item.id)).toEqual([newest]);
+    expect(page1.nextCursor).not.toBeNull();
+
+    const page2Res = await request(app)
+      .get(`/api/workspaces/${workspaceId}/notifications`)
+      .query({ limit: 1, cursor: page1.nextCursor })
+      .set('Cookie', owner.cookie);
+    expect(page2Res.status).toBe(200);
+    const page2 = listNotificationsSuccessEnvelopeSchema.parse(page2Res.body).data;
+    expect(page2.items.map((item) => item.id)).toEqual([middle]);
+    expect(page2.nextCursor).not.toBeNull();
+
+    const page3Res = await request(app)
+      .get(`/api/workspaces/${workspaceId}/notifications`)
+      .query({ limit: 1, cursor: page2.nextCursor })
+      .set('Cookie', owner.cookie);
+    expect(page3Res.status).toBe(200);
+    const page3 = listNotificationsSuccessEnvelopeSchema.parse(page3Res.body).data;
+    expect(page3.items.map((item) => item.id)).toEqual([oldest]);
+    expect(page3.nextCursor).toBeNull();
   });
 
   it('marks a notification read idempotently and returns 404 for another recipient or workspace', async () => {

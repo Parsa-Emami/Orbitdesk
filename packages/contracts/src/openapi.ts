@@ -534,6 +534,7 @@ function registerIdentityRoutes(ctx: OpenApiContext): void {
     summary: 'Accept an invitation',
     description:
       'Accepts an unexpired invitation whose email matches the authenticated user, inserts the membership, and records an audit entry. Rate limited via Redis.',
+    security: sessionSecurity,
     request: { params: acceptInvitationParamsSchema },
     responses: {
       200: jsonResponse(
@@ -949,7 +950,7 @@ function buildDocument() {
     openapi: '3.1.0',
     info: {
       title: 'Orbitdesk API',
-      version: '0.1.0',
+      version: '1.0.0',
       description:
         'Workspace-scoped API for requests, tasks, atomic approvals, comments, attachments, notifications, and immutable audit history. Workspace-scoped endpoints are addressed under /api/workspaces/{workspaceId} and require the session cookie. Errors use RFC 9457 application/problem+json.',
     },

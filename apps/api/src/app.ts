@@ -19,6 +19,7 @@ export interface AppDependencies {
   logger?: Logger;
   allowedOrigins?: readonly string[];
   enableApiDocs?: boolean;
+  trustProxyHops?: number | undefined;
   registerRoutes?: (app: Express) => void;
 }
 
@@ -29,6 +30,9 @@ export function createApp(deps: AppDependencies): Express {
   const jsonParser = express.json({ limit: '1mb' });
 
   app.disable('x-powered-by');
+  if (deps.trustProxyHops !== undefined && deps.trustProxyHops > 0) {
+    app.set('trust proxy', deps.trustProxyHops);
+  }
   app.use(helmet());
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/storage/stub/')) {

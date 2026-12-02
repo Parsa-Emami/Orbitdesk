@@ -165,12 +165,13 @@ describe('submit-approval transitions, approval outbox fan-out, and in_review lo
     cookie: string,
     workspaceId: string,
     title: string,
+    kind: 'request' | 'task' = 'request',
   ) {
     const res = await request(app)
       .post(`/api/workspaces/${workspaceId}/work-items`)
       .set('Cookie', cookie)
       .set('Origin', ALLOWED_ORIGIN)
-      .send({ kind: 'request', title });
+      .send({ kind, title });
     expect(res.status).toBe(201);
     return createWorkItemSuccessEnvelopeSchema.parse(res.body).data.workItem;
   }
@@ -337,7 +338,13 @@ describe('submit-approval transitions, approval outbox fan-out, and in_review lo
       'AP Rej WS',
     );
 
-    const workItem = await createWorkItem(app, requester.cookie, workspaceId, 'Rotate API keys');
+    const workItem = await createWorkItem(
+      app,
+      requester.cookie,
+      workspaceId,
+      'Rotate API keys',
+      'task',
+    );
 
     const selfRes = await submitApproval(app, requester.cookie, workspaceId, workItem.id, {
       approverId: requester.userId,

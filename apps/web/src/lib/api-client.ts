@@ -594,12 +594,55 @@ export function markAllNotificationsRead(
   });
 }
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function sanitizeNextRedirect(next: string | null | undefined): string | null {
+  if (typeof next !== 'string' || hasControlChars(next)) {
+    return null;
+  }
+
+  const trimmed = next.trim();
+  if (
+    trimmed.length === 0 ||
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\')
+  ) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(trimmed, 'https://orbitdesk.invalid');
+    if (parsed.origin !== 'https://orbitdesk.invalid') {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  return trimmed;
+}
+
 export interface ResolvePostAuthRedirectOptions {
+  next?: string | null | undefined;
   workspaces?: readonly AuthWorkspaceSummary[] | undefined;
   lastWorkspaceSlug?: string | null | undefined;
 }
 
 export function resolvePostAuthRedirect(options: ResolvePostAuthRedirectOptions): string {
+  const safeNext = sanitizeNextRedirect(options.next);
+  if (safeNext !== null) {
+    return safeNext;
+  }
+
   const trimmedLastSlug = options.lastWorkspaceSlug?.trim();
   if (trimmedLastSlug !== undefined && trimmedLastSlug.length > 0) {
     return `/w/${encodeURIComponent(trimmedLastSlug)}`;

@@ -1442,6 +1442,30 @@ describe('Negative Security Suite: HTTP, Session, CSRF, RBAC, Storage & Rate Lim
         .set('Cookie', ownerCookie)
         .send({ version: 1, status: 'completed' });
       assertProblem(directToCompleted, 422, 'INVALID_STATUS_TRANSITION');
+
+      // Non-requester, non-assignee Member cannot mutate or cancel another member's item -> 403 INSUFFICIENT_ROLE
+      const otherMemberCookie = `${COOKIE_NAME}=${TOKEN_A_OTHER_MEMBER}`;
+      const memberTamperOther = await request(app)
+        .patch(`/api/workspaces/${WS_A}/work-items/${ITEM_A_OPEN}`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', otherMemberCookie)
+        .send({ version: 1, status: 'cancelled' });
+      assertProblem(memberTamperOther, 403, 'INSUFFICIENT_ROLE');
+
+      // Request moved to in_progress still cannot bypass approval via PATCH -> completed (422)
+      const startOpenRequest = await request(app)
+        .patch(`/api/workspaces/${WS_A}/work-items/${ITEM_A_OPEN}`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', ownerCookie)
+        .send({ version: 1, status: 'in_progress' });
+      expect(startOpenRequest.status).toBe(200);
+
+      const bypassRequestApproval = await request(app)
+        .patch(`/api/workspaces/${WS_A}/work-items/${ITEM_A_OPEN}`)
+        .set('Origin', ALLOWED_ORIGIN)
+        .set('Cookie', ownerCookie)
+        .send({ version: 2, status: 'completed' });
+      assertProblem(bypassRequestApproval, 422, 'INVALID_STATUS_TRANSITION');
     });
   });
 

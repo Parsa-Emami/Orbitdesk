@@ -37,7 +37,7 @@ export interface InvitationServiceDependencies {
   now?: () => Date;
   onInvitationCreated?: (
     trx: Kysely<Database>,
-    input: { workspaceId: string; invitation: WorkspaceInvitation },
+    input: { workspaceId: string; invitation: WorkspaceInvitation; rawToken: string },
   ) => Promise<void>;
 }
 
@@ -209,7 +209,7 @@ export function createInvitationService(deps: InvitationServiceDependencies): In
         });
 
         if (deps.onInvitationCreated !== undefined) {
-          await deps.onInvitationCreated(trx, { workspaceId, invitation });
+          await deps.onInvitationCreated(trx, { workspaceId, invitation, rawToken });
         }
 
         return { invitation, rawToken };

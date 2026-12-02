@@ -433,6 +433,136 @@ describe('work item status transitions, optimistic concurrency, and audit entrie
     );
   });
 
+  it('forbids completing requests without approval, restricts member PATCH to own/assigned items, and blocks mutations on completed/rejected items', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `wi-rev5-o-${suffix}@example.com`, 'REV5 Owner');
+    const admin = await registerUser(app, `wi-rev5-a-${suffix}@example.com`, 'REV5 Admin');
+    const requesterMember = await registerUser(
+      app,
+      `wi-rev5-m1-${suffix}@example.com`,
+      'REV5 Requester',
+    );
+    const otherMember = await registerUser(app, `wi-rev5-m2-${suffix}@example.com`, 'REV5 Other');
+    const workspaceId = await createWorkspace(app, owner.cookie, `wi-rev5-${suffix}`, 'REV5 WS');
+
+    await dbClient.db
+      .insertInto('memberships')
+      .values([
+        { workspace_id: workspaceId, user_id: admin.userId, role: 'admin' },
+        { workspace_id: workspaceId, user_id: requesterMember.userId, role: 'member' },
+        { workspace_id: workspaceId, user_id: otherMember.userId, role: 'member' },
+      ])
+      .execute();
+
+    // 1. Request created by requesterMember
+    const reqCreate = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items`)
+      .set('Cookie', requesterMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ kind: 'request', title: 'Production DB access' });
+    expect(reqCreate.status).toBe(201);
+    const reqItem = createWorkItemSuccessEnvelopeSchema.parse(reqCreate.body).data.workItem;
+
+    // Non-requester, non-assignee Member cannot edit or cancel another member's item -> 403 INSUFFICIENT_ROLE
+    const otherEdit = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', otherMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ title: 'Unauthorized edit', version: 1 });
+    expect(otherEdit.status).toBe(403);
+    expect(problemDetailsSchema.parse(otherEdit.body).code).toBe('INSUFFICIENT_ROLE');
+
+    const otherCancel = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', otherMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ status: 'cancelled', version: 1 });
+    expect(otherCancel.status).toBe(403);
+    expect(problemDetailsSchema.parse(otherCancel.body).code).toBe('INSUFFICIENT_ROLE');
+
+    // Admin can edit any item, and requesterMember can move own request open -> in_progress
+    const adminEdit = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', admin.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ priority: 'high', version: 1 });
+    expect(adminEdit.status).toBe(200);
+
+    const startReq = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', requesterMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ status: 'in_progress', version: 2 });
+    expect(startReq.status).toBe(200);
+
+    // Request in_progress -> completed via PATCH is forbidden (must go through approval) -> 422
+    const bypassComplete = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ status: 'completed', version: 3 });
+    expect(bypassComplete.status).toBe(422);
+    expect(problemDetailsSchema.parse(bypassComplete.body).code).toBe('INVALID_STATUS_TRANSITION');
+
+    // Submit and reject the request via approval -> status = 'rejected' (v5)
+    const submitRes = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}/submit-approval`)
+      .set('Cookie', requesterMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ approverId: owner.userId, version: 3 });
+    expect(submitRes.status).toBe(200);
+
+    const rejectRes = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}/approval/decide`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ decision: 'rejected', rationale: 'Not approved', version: 4 });
+    expect(rejectRes.status).toBe(200);
+
+    // Field-only PATCH on rejected item -> 422 INVALID_STATUS_TRANSITION
+    const editRejected = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${reqItem.id}`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ title: 'Mutate rejected', version: 5 });
+    expect(editRejected.status).toBe(422);
+    expect(problemDetailsSchema.parse(editRejected.body).code).toBe('INVALID_STATUS_TRANSITION');
+
+    // 2. Task can be completed via PATCH, and once completed, field-only PATCH is rejected -> 422
+    const taskCreate = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items`)
+      .set('Cookie', requesterMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ kind: 'task', title: 'Rotate staging key', assigneeId: otherMember.userId });
+    expect(taskCreate.status).toBe(201);
+    const taskItem = createWorkItemSuccessEnvelopeSchema.parse(taskCreate.body).data.workItem;
+
+    // Assigned member CAN mutate and complete the task
+    const startTask = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${taskItem.id}`)
+      .set('Cookie', otherMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ status: 'in_progress', version: 1 });
+    expect(startTask.status).toBe(200);
+
+    const completeTask = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${taskItem.id}`)
+      .set('Cookie', otherMember.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ status: 'completed', version: 2 });
+    expect(completeTask.status).toBe(200);
+
+    // Field-only PATCH on completed item -> 422 INVALID_STATUS_TRANSITION
+    const editCompleted = await request(app)
+      .patch(`/api/workspaces/${workspaceId}/work-items/${taskItem.id}`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ title: 'Mutate completed', version: 3 });
+    expect(editCompleted.status).toBe(422);
+    expect(problemDetailsSchema.parse(editCompleted.body).code).toBe('INVALID_STATUS_TRANSITION');
+  });
+
   it('enforces tenant isolation on PATCH and GET /audit-entries with filters and cursor pagination', async () => {
     const app = buildTestApp();
     const suffix = randomUUID().slice(0, 8);

@@ -8,10 +8,10 @@ Verified operational, rollback, database restore, load-baseline, and observabili
 
 | Item | Observed Value |
 | --- | --- |
-| **Git Commit SHA** | `43372c46b92f5984fa61f5962a82168bf3b7325a` |
+| **Git Commit SHA** | `3709c27` (plus working-tree review fixes) |
 | **Branch** | `main` |
 | **Node.js Version** | `v24.19.0` |
-| **SQL Migrations** | `6` files (`0001_users_and_sessions.sql` through `0006_comments_and_attachments.sql`; `appliedCount: 0, skippedCount: 6` on re-run) |
+| **SQL Migrations** | `7` files (`0001_users_and_sessions.sql` through `0007_work_items_requester_fk.sql`) |
 | **Seed Fixture** | `db/seeds/seed.ts` — `Seeded workspaces (acme-ops, beta-studio), 5 users, and 5 work items.` |
 
 ---
@@ -76,5 +76,8 @@ Verified operational, rollback, database restore, load-baseline, and observabili
 
 ## 6. Quality Gates
 
-- `npm run lint` (`eslint . && prettier --check .`): exited `0`
+- `npx eslint .`: exited `0`
+- `npm run lint` (`eslint . && prettier --check .`): exited `1` (`prettier --check .` flagged 39 files in this Windows checkout)
 - `npm run typecheck` (`tsc --noEmit`): exited `0`
+- `npm test` (`vitest run`): exited `0` (`41` test files, `311` tests passed)
+- `npm run build` (`npm run build --workspaces --if-present`): exited `0`

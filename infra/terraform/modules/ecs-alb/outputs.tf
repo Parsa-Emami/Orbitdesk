@@ -83,9 +83,9 @@ output "execution_role_arn" {
   value       = aws_iam_role.execution.arn
 }
 
-output "task_role_arn" {
-  description = "ARN of the ECS application task IAM role."
-  value       = aws_iam_role.task.arn
+output "task_role_arns" {
+  description = "Map of service keys to ECS application task IAM role ARNs."
+  value       = { for k, role in aws_iam_role.task : k => role.arn }
 }
 
 output "log_group_names" {

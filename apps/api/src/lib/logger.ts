@@ -19,6 +19,7 @@ const REDACT_PATHS = [
   'token_hash',
   'sessionToken',
   'invitationToken',
+  'encryptedToken',
   'inviteUrl',
   ...[
     'SMTP_USER',

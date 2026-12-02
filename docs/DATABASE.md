@@ -54,7 +54,7 @@
   - `created_at`, `updated_at`
 - **Constraints:**
   - `UNIQUE (workspace_id, id)`
-  - `FOREIGN KEY (workspace_id, requester_id) REFERENCES memberships(workspace_id, user_id)`
+  - `FOREIGN KEY (requester_id) REFERENCES users(id)` (preserves immutable authorship after membership removal; active workspace membership is enforced at creation time)
   - `FOREIGN KEY (workspace_id, assignee_id) REFERENCES memberships(workspace_id, user_id)`
 
 ### `approvals`
@@ -82,7 +82,7 @@
 
 ### `attachment_metadata`
 - **Purpose:** File metadata linked to a `Work Item` (bytes stored in S3/stub).
-- **Columns:** `id` (UUID PK), `workspace_id` (UUID NOT NULL), `work_item_id` (UUID NOT NULL), `uploaded_by_user_id` (UUID NOT NULL), `file_name` (TEXT NOT NULL), `mime_type` (TEXT NOT NULL), `byte_size` (BIGINT NOT NULL CHECK `byte_size > 0`), `storage_key` (TEXT UNIQUE NOT NULL), `checksum_sha256` (TEXT NULL), `created_at`.
+- **Columns:** `id` (UUID PK), `workspace_id` (UUID NOT NULL), `work_item_id` (UUID NOT NULL), `uploaded_by_user_id` (UUID NOT NULL), `file_name` (TEXT NOT NULL), `mime_type` (TEXT NOT NULL), `byte_size` (BIGINT NOT NULL CHECK `byte_size > 0 AND byte_size <= 10485760`), `storage_key` (TEXT UNIQUE NOT NULL), `checksum_sha256` (TEXT NULL), `created_at`.
 - **Constraints:** `FOREIGN KEY (workspace_id, work_item_id) REFERENCES work_items(workspace_id, id) ON DELETE CASCADE`.
 
 ### `audit_entries`

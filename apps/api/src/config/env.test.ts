@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { parseEnv as parseDotEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { parseEnv } from './env.js';
+import { parseEnv, resolveAppBaseUrl } from './env.js';
 
 const baseEnv = {
   DATABASE_URL: 'postgresql://localhost/orbitdesk',
@@ -111,5 +111,50 @@ describe('production adapter environment configuration', () => {
       readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8'),
     );
     expect(() => parseEnv(example)).not.toThrow();
+  });
+
+  it('rejects the development default SESSION_COOKIE_SECRET in production', () => {
+    expect(() => parseEnv({ ...baseEnv, NODE_ENV: 'production' })).toThrow('SESSION_COOKIE_SECRET');
+    expect(() =>
+      parseEnv({
+        ...baseEnv,
+        NODE_ENV: 'production',
+        SESSION_COOKIE_SECRET: 'dev-only-change-me-32-bytes-minimum-secret',
+      }),
+    ).toThrow('SESSION_COOKIE_SECRET');
+
+    const prod = parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      SESSION_COOKIE_SECRET: 'prod-unique-random-secret-at-least-32-bytes-long',
+    });
+    expect(prod.NODE_ENV).toBe('production');
+    expect(prod.SESSION_COOKIE_SECRET).toBe('prod-unique-random-secret-at-least-32-bytes-long');
+  });
+
+  it('resolves canonical app base URL from APP_URL or first ALLOWED_ORIGINS entry', () => {
+    const withAppUrl = parseEnv({
+      ...baseEnv,
+      APP_URL: 'https://app.example.com/',
+      ALLOWED_ORIGINS: 'https://other.example.com',
+    });
+    expect(resolveAppBaseUrl(withAppUrl)).toBe('https://app.example.com');
+
+    const withAllowedOrigins = parseEnv({
+      ...baseEnv,
+      ALLOWED_ORIGINS: 'https://staging.example.com/, https://backup.example.com',
+    });
+    expect(resolveAppBaseUrl(withAllowedOrigins)).toBe('https://staging.example.com');
+  });
+
+  it('defaults TRUST_PROXY_HOPS to 0 and rejects negative or non-integer values', () => {
+    expect(parseEnv(baseEnv).TRUST_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ ...baseEnv, TRUST_PROXY_HOPS: '0' }).TRUST_PROXY_HOPS).toBe(0);
+    expect(parseEnv({ ...baseEnv, TRUST_PROXY_HOPS: '1' }).TRUST_PROXY_HOPS).toBe(1);
+    expect(parseEnv({ ...baseEnv, TRUST_PROXY_HOPS: '2' }).TRUST_PROXY_HOPS).toBe(2);
+
+    for (const bad of ['-1', '1.5', '', 'invalid']) {
+      expect(() => parseEnv({ ...baseEnv, TRUST_PROXY_HOPS: bad })).toThrow(ZodError);
+    }
   });
 });

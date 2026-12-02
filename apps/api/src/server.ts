@@ -80,8 +80,11 @@ const membershipService = createMembershipService({
 });
 const invitationService = createInvitationService({
   db: dbClient.db,
-  onInvitationCreated: async (trx, { workspaceId, invitation }) => {
-    await enqueueInvitationCreatedEvent(trx, workspaceId, invitation);
+  onInvitationCreated: async (trx, { workspaceId, invitation, rawToken }) => {
+    await enqueueInvitationCreatedEvent(trx, workspaceId, invitation, {
+      rawToken,
+      tokenEncryptionSecret: env.SESSION_COOKIE_SECRET,
+    });
   },
 });
 const auditRepo = createAuditRepo(dbClient.db);
@@ -134,6 +137,7 @@ const app = createApp({
   logger,
   allowedOrigins: parseAllowedOrigins(env.ALLOWED_ORIGINS),
   enableApiDocs: env.ENABLE_API_DOCS,
+  trustProxyHops: env.TRUST_PROXY_HOPS,
   health: {
     checkPostgres: dbClient.checkHealth,
     checkRedis: redisClient.checkHealth,

@@ -89,10 +89,20 @@ describe('parseEnv storage and API docs configuration', () => {
   });
 
   it('defaults ENABLE_API_DOCS to false in production and parses explicit boolean strings strictly', () => {
-    const prod = parseEnv({ ...baseEnv, NODE_ENV: 'production' });
+    const prodSecret = 'prod-unique-random-secret-at-least-32-bytes-long';
+    const prod = parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      SESSION_COOKIE_SECRET: prodSecret,
+    });
     expect(prod.ENABLE_API_DOCS).toBe(false);
 
-    const prodEnabled = parseEnv({ ...baseEnv, NODE_ENV: 'production', ENABLE_API_DOCS: 'true' });
+    const prodEnabled = parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      SESSION_COOKIE_SECRET: prodSecret,
+      ENABLE_API_DOCS: 'true',
+    });
     expect(prodEnabled.ENABLE_API_DOCS).toBe(true);
 
     const devDisabled = parseEnv({ ...baseEnv, NODE_ENV: 'development', ENABLE_API_DOCS: 'false' });
@@ -422,6 +432,45 @@ describe('attachments API, local disk storage adapter, and security boundaries i
     expect(detail.attachments[0]?.checksumSha256).toBe(expectedPngSha);
     expect(detail.attachments[1]?.id).toBe(jsonRegistered.attachment.id);
     expect(detail.attachments[1]?.checksumSha256).toBe(expectedJsonSha);
+
+    // 4. Re-uploading to an already-uploaded attachment -> 409 CONFLICT
+    const overwriteRes = await request(app)
+      .put(pngRegistered.uploadUrl)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(pngPayload);
+    expect(overwriteRes.status).toBe(409);
+    expect(problemDetailsSchema.parse(overwriteRes.body).code).toBe('CONFLICT');
+  });
+
+  it('rejects stub uploads whose payload length does not match registered byteSize (422)', async () => {
+    const app = buildTestApp();
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `att-size-${suffix}@example.com`, 'Size Owner');
+    const workspaceId = await createWorkspace(app, owner.cookie, `att-size-${suffix}`, 'Size WS');
+    const workItemId = await createWorkItem(app, owner.cookie, workspaceId, 'Size check item');
+
+    const regRes = await request(app)
+      .post(`/api/workspaces/${workspaceId}/work-items/${workItemId}/attachments`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({
+        fileName: 'exact.txt',
+        mimeType: 'text/plain',
+        byteSize: 10,
+      });
+    expect(regRes.status).toBe(201);
+    const { uploadUrl } = createAttachmentSuccessEnvelopeSchema.parse(regRes.body).data;
+
+    const mismatchRes = await request(app)
+      .put(uploadUrl)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .set('Content-Type', 'text/plain')
+      .send(Buffer.from('short', 'utf8'));
+    expect(mismatchRes.status).toBe(422);
+    expect(problemDetailsSchema.parse(mismatchRes.body).code).toBe('VALIDATION_ERROR');
   });
 
   it('rejects invalid MIME types, oversized registrations (422), and oversized uploads (413)', async () => {

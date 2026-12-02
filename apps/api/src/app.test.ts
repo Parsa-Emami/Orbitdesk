@@ -1,10 +1,12 @@
 import { apiSuccessEnvelopeSchema, problemDetailsSchema } from '@orbitdesk/contracts';
+import type { Redis } from 'ioredis';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { z, ZodError } from 'zod';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
 import { AppError } from './lib/errors.js';
+import { createRateLimitMiddleware } from './middleware/rate-limit.js';
 
 describe('Express server shell', () => {
   it('GET /api/health/live returns 200 with envelope and matching X-Request-Id', async () => {
@@ -260,6 +262,86 @@ describe('Express server shell', () => {
     expect(csp).toMatch(/script-src 'self'(;|$)/);
     expect(csp).not.toContain('cdn.jsdelivr.net');
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  });
+
+  it('isolates rate-limit buckets per X-Forwarded-For client IP when trustProxyHops is configured', async () => {
+    const counts = new Map<string, number>();
+    const stubRedis = {
+      status: 'ready',
+      eval: async (
+        _script: string,
+        _numKeys: number,
+        key: string,
+        _now: string,
+        _windowMs: string,
+        maxRequestsStr: string,
+      ) => {
+        const maxRequests = Number(maxRequestsStr);
+        const current = counts.get(key) ?? 0;
+        if (current >= maxRequests) {
+          return [0, current, 60_000];
+        }
+        counts.set(key, current + 1);
+        return [1, current + 1, 0];
+      },
+    } as unknown as Redis;
+
+    const limiter = createRateLimitMiddleware({
+      redis: stubRedis,
+      keyPrefix: 'ratelimit:test:proxy',
+      windowMs: 60_000,
+      maxRequests: 1,
+    });
+
+    const proxiedApp = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      trustProxyHops: 1,
+      registerRoutes: (expressApp) => {
+        expressApp.get('/api/test-ip', limiter, (req, res) => {
+          res.status(200).json({ ip: req.ip });
+        });
+      },
+    });
+
+    // Client A exhausts its limit; spoofed leftmost header entry is ignored with 1 trusted hop
+    const clientA1 = await request(proxiedApp)
+      .get('/api/test-ip')
+      .set('X-Forwarded-For', '198.51.100.99, 203.0.113.10');
+    expect(clientA1.status).toBe(200);
+    expect(clientA1.body.ip).toBe('203.0.113.10');
+
+    const clientA2 = await request(proxiedApp)
+      .get('/api/test-ip')
+      .set('X-Forwarded-For', '203.0.113.10');
+    expect(clientA2.status).toBe(429);
+
+    // Client B behind the same proxy still succeeds in its own bucket
+    const clientB1 = await request(proxiedApp)
+      .get('/api/test-ip')
+      .set('X-Forwarded-For', '203.0.113.20');
+    expect(clientB1.status).toBe(200);
+    expect(clientB1.body.ip).toBe('203.0.113.20');
+
+    // Without trustProxyHops, X-Forwarded-For is ignored so clients cannot spoof their IP
+    const directApp = createApp({
+      health: {
+        checkPostgres: async () => true,
+        checkRedis: async () => true,
+      },
+      registerRoutes: (expressApp) => {
+        expressApp.get('/api/test-ip', (req, res) => {
+          res.status(200).json({ ip: req.ip });
+        });
+      },
+    });
+    const directRes = await request(directApp)
+      .get('/api/test-ip')
+      .set('X-Forwarded-For', '203.0.113.99');
+    expect(directRes.status).toBe(200);
+    expect(directRes.body.ip).not.toBe('203.0.113.99');
   });
 });
 

@@ -1,10 +1,15 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation.js';
+import { useRouter, useSearchParams } from 'next/navigation.js';
 import { registerRequestSchema } from '@orbitdesk/contracts';
 import { Alert, Button, FOCUS_RING_CLASSES, FormField } from '@orbitdesk/ui';
-import { ApiClientError, registerUser, resolvePostAuthRedirect } from '../../../lib/api-client.js';
+import {
+  ApiClientError,
+  registerUser,
+  resolvePostAuthRedirect,
+  sanitizeNextRedirect,
+} from '../../../lib/api-client.js';
 
 interface AlertErrorState {
   title: string;
@@ -12,8 +17,10 @@ interface AlertErrorState {
   requestId?: string | undefined;
 }
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const safeNext = sanitizeNextRedirect(searchParams.get('next'));
   const displayNameRef = React.useRef<HTMLInputElement>(null);
   const emailRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
@@ -65,7 +72,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
     try {
       await registerUser(parsed.data);
-      router.push(resolvePostAuthRedirect({ workspaces: [] }));
+      router.push(resolvePostAuthRedirect({ next: safeNext, workspaces: [] }));
     } catch (err) {
       if (err instanceof ApiClientError) {
         setAlertError({
@@ -163,7 +170,7 @@ export default function RegisterPage() {
         <p className="mt-6 text-center text-sm text-slate-600">
           Already have an account?{' '}
           <a
-            href="/login"
+            href={safeNext !== null ? `/login?next=${encodeURIComponent(safeNext)}` : '/login'}
             className={`font-medium text-indigo-600 hover:text-indigo-700 ${FOCUS_RING_CLASSES} rounded`}
           >
             Sign in
@@ -171,5 +178,13 @@ export default function RegisterPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <RegisterForm />
+    </React.Suspense>
   );
 }

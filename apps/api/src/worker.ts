@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import type { Logger } from 'pino';
-import { loadEnv, type ApiEnv } from './config/env.js';
+import { loadEnv, resolveAppBaseUrl, type ApiEnv } from './config/env.js';
 import type { DbClient } from './db/client.js';
 import { createLogger } from './lib/logger.js';
 import { initTelemetry, type TelemetryHandle } from './lib/telemetry.js';
@@ -16,6 +16,8 @@ export interface StartWorkerRuntimeOverrides {
   workspaceId?: string | undefined;
   pollIntervalMs?: number | undefined;
   backoffDelaysMs?: readonly number[] | undefined;
+  tokenEncryptionSecret?: string | undefined;
+  appUrl?: string | undefined;
 }
 
 export interface WorkerRuntime {
@@ -107,6 +109,8 @@ export function startWorkerRuntime(overrides: StartWorkerRuntimeOverrides = {}):
     workspaceId: overrides.workspaceId,
     pollIntervalMs: overrides.pollIntervalMs,
     backoffDelaysMs: overrides.backoffDelaysMs,
+    tokenEncryptionSecret: overrides.tokenEncryptionSecret ?? env?.SESSION_COOKIE_SECRET,
+    appUrl: overrides.appUrl ?? (env !== undefined ? resolveAppBaseUrl(env) : undefined),
   });
 
   notificationWorker.start();
@@ -135,6 +139,8 @@ if (mainBootstrap !== null) {
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
     logger,
+    tokenEncryptionSecret: env.SESSION_COOKIE_SECRET,
+    appUrl: resolveAppBaseUrl(env),
   });
 
   let isShuttingDown = false;

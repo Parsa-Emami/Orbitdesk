@@ -31,6 +31,8 @@ import { createMembershipRouter } from './membership.routes.js';
 import { createMembershipService } from './membership.service.js';
 import { createWorkspaceRouter } from './workspace.routes.js';
 import { createWorkspaceService } from './workspace.service.js';
+import { createStubEmailAdapter } from '../notifications/email-adapter.js';
+import { createNotificationWorker } from '../notifications/notification-worker.js';
 import {
   enqueueInvitationCreatedEvent,
   invitationCreatedPayloadSchema,
@@ -38,9 +40,11 @@ import {
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ?? 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
+const REDIS_URL = process.env['REDIS_URL'] ?? 'redis://127.0.0.1:6379';
 const COOKIE_NAME = 'orbitdesk_session';
 const SESSION_TTL_HOURS = 168;
 const ALLOWED_ORIGIN = 'http://localhost:3000';
+const TEST_TOKEN_SECRET = 'test-invitation-token-encryption-secret-32-bytes';
 
 function extractSessionCookie(
   setCookieHeader: string | string[] | undefined,
@@ -93,8 +97,11 @@ describe('7-day single-use invitation creation, revocation, and acceptance integ
     });
     const invitationService = createInvitationService({
       db: dbClient.db,
-      onInvitationCreated: async (trx, { workspaceId, invitation }) => {
-        await enqueueInvitationCreatedEvent(trx, workspaceId, invitation);
+      onInvitationCreated: async (trx, { workspaceId, invitation, rawToken }) => {
+        await enqueueInvitationCreatedEvent(trx, workspaceId, invitation, {
+          rawToken,
+          tokenEncryptionSecret: TEST_TOKEN_SECRET,
+        });
       },
     });
     const requireSession = createSessionAuthMiddleware({
@@ -582,5 +589,79 @@ describe('7-day single-use invitation creation, revocation, and acceptance integ
     expect(logs.length).toBeGreaterThan(0);
     expect(logs).toContain('/api/invitations/[REDACTED]/accept');
     expect(logs).not.toContain(rawToken);
+  });
+
+  it('delivers an acceptable invitation link by email in production mode without exposing rawToken in HTTP or plaintext outbox', async () => {
+    const app = buildTestApp({ includeRawToken: false });
+    const suffix = randomUUID().slice(0, 8);
+    const owner = await registerUser(app, `inv-prod-owner-${suffix}@example.com`, 'Prod Owner');
+    const invitee = await registerUser(app, `inv-prod-user-${suffix}@example.com`, 'Prod User');
+    const workspaceId = await createWorkspace(app, owner.cookie, `inv-prod-${suffix}`, 'Prod WS');
+
+    const createRes = await request(app)
+      .post(`/api/workspaces/${workspaceId}/invitations`)
+      .set('Cookie', owner.cookie)
+      .set('Origin', ALLOWED_ORIGIN)
+      .send({ email: invitee.email, role: 'member' });
+    expect(createRes.status).toBe(201);
+
+    const parsed = createInvitationSuccessEnvelopeSchema.parse(createRes.body).data;
+    expect(parsed.token).toBeUndefined();
+    expect(parsed.inviteUrl).toBeUndefined();
+
+    const outboxRowBefore = await dbClient.db
+      .selectFrom('outbox_events')
+      .selectAll()
+      .where('idempotency_key', '=', `invitation.created:${parsed.invitation.id}`)
+      .executeTakeFirstOrThrow();
+
+    const emailAdapter = createStubEmailAdapter({
+      logger: createLogger({ level: 'silent', service: 'orbitdesk-worker-test' }),
+    });
+    const worker = createNotificationWorker({
+      db: dbClient.db,
+      redisUrl: REDIS_URL,
+      emailAdapter,
+      queueName: `test-inv-prod-${suffix}`,
+      workspaceId,
+      tokenEncryptionSecret: TEST_TOKEN_SECRET,
+      appUrl: 'https://orbitdesk.example.com',
+    });
+
+    try {
+      await worker.processJobByEventId(outboxRowBefore.id);
+
+      expect(emailAdapter.deliveries).toHaveLength(1);
+      const emailText = emailAdapter.deliveries[0]?.text ?? '';
+      const match = /https:\/\/orbitdesk\.example\.com\/invitations\/([A-Za-z0-9_-]+)/.exec(
+        emailText,
+      );
+      expect(match?.[1]).toBeDefined();
+      const deliveredToken = match?.[1] ?? '';
+
+      // Plaintext token was never stored in outbox_events before delivery
+      expect(JSON.stringify(outboxRowBefore.payload)).not.toContain(deliveredToken);
+
+      // Encrypted token is scrubbed from outbox_events after delivery
+      const outboxRowAfter = await dbClient.db
+        .selectFrom('outbox_events')
+        .select(['status', 'payload'])
+        .where('id', '=', outboxRowBefore.id)
+        .executeTakeFirstOrThrow();
+      expect(outboxRowAfter.status).toBe('delivered');
+      expect(outboxRowAfter.payload).not.toHaveProperty('encryptedToken');
+
+      // Invitee can accept the invitation using the token delivered in the email
+      const acceptRes = await request(app)
+        .post(`/api/invitations/${deliveredToken}/accept`)
+        .set('Cookie', invitee.cookie)
+        .set('Origin', ALLOWED_ORIGIN);
+      expect(acceptRes.status).toBe(200);
+      expect(acceptInvitationSuccessEnvelopeSchema.parse(acceptRes.body).data.workspace.id).toBe(
+        workspaceId,
+      );
+    } finally {
+      await worker.close();
+    }
   });
 });

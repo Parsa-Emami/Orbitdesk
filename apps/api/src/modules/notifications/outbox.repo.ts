@@ -6,6 +6,7 @@ import {
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { z } from 'zod';
 import type { Database, OutboxEventRow, OutboxEventStatus } from '../../db/types.js';
+import { encryptInvitationToken } from '../../lib/invitation-token-cipher.js';
 
 export type DbExecutor = Kysely<Database> | Transaction<Database>;
 
@@ -40,7 +41,8 @@ export interface CommentCreatedOutboxPayload {
 }
 
 /**
- * Email-only trigger: never store raw invitation tokens in outbox_events.payload JSONB.
+ * Email-only trigger: raw invitation tokens are never stored in plaintext in outbox_events.payload.
+ * When provided, only AEAD-encrypted ciphertext (`encryptedToken`) is stored transiently and scrubbed on delivery.
  */
 export interface InvitationCreatedOutboxPayload {
   invitationId: string;
@@ -49,6 +51,7 @@ export interface InvitationCreatedOutboxPayload {
   invitedByUserId: string;
   expiresAt: string;
   workspaceName?: string | undefined;
+  encryptedToken?: string | undefined;
 }
 
 export type EnqueueOutboxEventInput = {
@@ -110,6 +113,7 @@ export const invitationCreatedPayloadSchema = z.object({
   invitedByUserId: z.string().uuid(),
   expiresAt: z.string().min(1),
   workspaceName: z.string().min(1).optional(),
+  encryptedToken: z.string().min(1).optional(),
 });
 
 export const outboxEventEnvelopeSchema = z.discriminatedUnion('eventType', [
@@ -197,10 +201,13 @@ export function formatInAppNotification(
 export function formatInvitationEmail(
   payload: InvitationCreatedOutboxPayload,
   workspaceName: string,
+  acceptUrl?: string,
 ): { subject: string; text: string } {
+  const acceptLine =
+    acceptUrl !== undefined ? ` Accept this invitation at: ${acceptUrl}` : '';
   return {
     subject: `You're invited to join ${workspaceName} on Orbitdesk`,
-    text: `You have been invited to join ${workspaceName} as ${payload.role}. This invitation expires at ${payload.expiresAt}.`,
+    text: `You have been invited to join ${workspaceName} as ${payload.role}.${acceptLine} This invitation expires at ${payload.expiresAt}.`,
   };
 }
 
@@ -258,11 +265,31 @@ export interface InvitationCreatedEventSource {
   expiresAt: string;
 }
 
+export interface EnqueueInvitationCreatedEventOptions {
+  rawToken?: string | undefined;
+  tokenEncryptionSecret?: string | undefined;
+}
+
 export function enqueueInvitationCreatedEvent(
   executor: DbExecutor,
   workspaceId: string,
   invitation: InvitationCreatedEventSource,
+  options?: EnqueueInvitationCreatedEventOptions,
 ): Promise<OutboxEvent> {
+  let encryptedToken: string | undefined;
+  if (options?.rawToken !== undefined) {
+    if (options.tokenEncryptionSecret === undefined) {
+      throw new Error(
+        'tokenEncryptionSecret is required when enqueuing an invitation token for delivery.',
+      );
+    }
+    encryptedToken = encryptInvitationToken(
+      options.rawToken,
+      options.tokenEncryptionSecret,
+      `${workspaceId}:${invitation.id}`,
+    );
+  }
+
   return enqueueOutboxEvent(executor, {
     workspaceId,
     idempotencyKey: `invitation.created:${invitation.id}`,
@@ -273,15 +300,19 @@ export function enqueueInvitationCreatedEvent(
       role: invitation.role,
       invitedByUserId: invitation.invitedByUserId,
       expiresAt: invitation.expiresAt,
+      ...(encryptedToken !== undefined ? { encryptedToken } : {}),
     },
   });
 }
+
+export const DEFAULT_OUTBOX_LEASE_MS = 60_000;
 
 export interface ClaimDueOutboxEventsOptions {
   now?: Date | undefined;
   batchSize?: number | undefined;
   maxAttempts?: number | undefined;
   workspaceId?: string | undefined;
+  leaseMs?: number | undefined;
 }
 
 export interface MarkOutboxAttemptFailedInput {
@@ -296,12 +327,20 @@ export interface MarkOutboxRelayFailedInput {
   availableAt: Date;
 }
 
+export interface MarkOutboxDeliveredOptions {
+  scrubPayloadKeys?: readonly string[] | undefined;
+}
+
 export interface OutboxRepo {
   enqueue(input: EnqueueOutboxEventInput, executor?: DbExecutor): Promise<OutboxEvent>;
   claimDueEvents(options?: ClaimDueOutboxEventsOptions): Promise<OutboxEvent[]>;
   getOldestPendingCreatedAt(workspaceId?: string): Promise<Date | null>;
   getById(id: string): Promise<OutboxEvent | null>;
-  markDelivered(id: string, deliveredAt?: Date): Promise<void>;
+  markDelivered(
+    id: string,
+    deliveredAt?: Date,
+    options?: MarkOutboxDeliveredOptions,
+  ): Promise<void>;
   markAttemptFailed(id: string, input: MarkOutboxAttemptFailedInput): Promise<void>;
   markRelayFailed(id: string, input: MarkOutboxRelayFailedInput): Promise<void>;
 }
@@ -315,12 +354,16 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
     async claimDueEvents(options: ClaimDueOutboxEventsOptions = {}): Promise<OutboxEvent[]> {
       const batchSize = options.batchSize ?? 50;
       const maxAttempts = options.maxAttempts ?? 5;
+      const leaseMs = options.leaseMs ?? DEFAULT_OUTBOX_LEASE_MS;
+      if (!Number.isFinite(leaseMs) || leaseMs <= 0) {
+        throw new RangeError('leaseMs must be a positive finite number.');
+      }
 
       return db.transaction().execute(async (trx) => {
         let query = trx
           .selectFrom('outbox_events')
           .select('id')
-          .where('status', 'in', ['pending', 'failed'])
+          .where('status', 'in', ['pending', 'failed', 'processing'])
           .where('attempts', '<', maxAttempts);
 
         if (options.now !== undefined) {
@@ -346,9 +389,17 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
         }
 
         const ids = dueRows.map((row) => row.id);
+        const leasedAvailableAt =
+          options.now !== undefined
+            ? new Date(options.now.getTime() + leaseMs)
+            : sql<Date>`now() + (${leaseMs} * interval '1 millisecond')`;
+
         const claimed = await trx
           .updateTable('outbox_events')
-          .set({ status: 'processing' })
+          .set({
+            status: 'processing',
+            available_at: leasedAvailableAt,
+          })
           .where('id', 'in', ids)
           .returningAll()
           .execute();
@@ -384,7 +435,12 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
       return row !== undefined ? mapOutboxRow(row) : null;
     },
 
-    async markDelivered(id: string, deliveredAt: Date = new Date()): Promise<void> {
+    async markDelivered(
+      id: string,
+      deliveredAt: Date = new Date(),
+      options?: MarkOutboxDeliveredOptions,
+    ): Promise<void> {
+      const scrubKeys = options?.scrubPayloadKeys ?? [];
       await db
         .updateTable('outbox_events')
         .set({
@@ -392,8 +448,14 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
           delivered_at: deliveredAt,
           attempts: sql<number>`attempts + 1`,
           last_error: null,
+          ...(scrubKeys.length > 0
+            ? {
+                payload: sql<Record<string, unknown>>`payload - ${sql.val([...scrubKeys])}::text[]`,
+              }
+            : {}),
         })
         .where('id', '=', id)
+        .where('status', '!=', 'delivered')
         .execute();
     },
 
@@ -407,6 +469,7 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
           status: input.terminal ? 'failed' : 'processing',
         })
         .where('id', '=', id)
+        .where('status', '!=', 'delivered')
         .execute();
     },
 
@@ -419,6 +482,7 @@ export function createOutboxRepo(db: Kysely<Database>): OutboxRepo {
           available_at: input.availableAt,
         })
         .where('id', '=', id)
+        .where('status', '!=', 'delivered')
         .execute();
     },
   };

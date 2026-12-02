@@ -44,7 +44,6 @@ const UNPROTECTED_OPERATIONS = [
   'GET /api/openapi.json',
   'POST /api/auth/register',
   'POST /api/auth/login',
-  'POST /api/invitations/{token}/accept',
 ];
 
 const REQUIRED_COMPONENT_SCHEMAS = [
@@ -122,7 +121,7 @@ describe('OpenAPI 3.1 document', () => {
   it('generates a valid 3.1.0 document with API metadata', () => {
     expect(doc.openapi).toBe('3.1.0');
     expect(doc.info.title).toBe('Orbitdesk API');
-    expect(doc.info.version).toBe('0.1.0');
+    expect(doc.info.version).toBe('1.0.0');
     expect(doc.servers?.[0]?.url).toBe('/');
   });
 

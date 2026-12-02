@@ -20,7 +20,7 @@ tests/
 └── security/             # Automated negative security suites (isolation, role downgrade, session revocation, self-approval)
 apps/
 ├── api/src/modules/*/    # Co-located *.test.ts (unit) and *.integration.test.ts (Supertest + real Postgres/Redis)
-└── web/src/features/*/   # Component & accessibility unit tests
+└── web/src/              # *.test.ts(x) and lib/*.test.ts component & accessibility unit tests
 packages/
 └── contracts/            # Zod schema & OpenAPI contract verification tests
 ```

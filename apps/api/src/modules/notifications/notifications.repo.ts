@@ -11,8 +11,12 @@ import type { Database, NotificationRow } from '../../db/types.js';
 import { AppError } from '../../lib/errors.js';
 
 export interface NotificationCursor {
-  createdAt: Date;
+  createdAt: string;
   id: string;
+}
+
+export interface NotificationListItem extends NotificationDto {
+  cursorTs?: string | undefined;
 }
 
 export interface ListNotificationsOptions {
@@ -25,7 +29,7 @@ export interface NotificationsRepo {
     workspaceId: string,
     recipientUserId: string,
     options?: ListNotificationsOptions,
-  ): Promise<NotificationDto[]>;
+  ): Promise<NotificationListItem[]>;
   countUnread(workspaceId: string, recipientUserId: string): Promise<number>;
   markRead(
     workspaceId: string,
@@ -52,6 +56,13 @@ function mapNotificationDto(row: NotificationRow): NotificationDto {
   };
 }
 
+function mapNotificationListItem(row: NotificationRow & { cursor_ts: string }): NotificationListItem {
+  return {
+    ...mapNotificationDto(row),
+    cursorTs: row.cursor_ts,
+  };
+}
+
 async function countUnreadFor(
   executor: Kysely<Database>,
   workspaceId: string,
@@ -74,20 +85,22 @@ export function createNotificationsRepo(db: Kysely<Database>): NotificationsRepo
       workspaceId: string,
       recipientUserId: string,
       options: ListNotificationsOptions = {},
-    ): Promise<NotificationDto[]> {
+    ): Promise<NotificationListItem[]> {
       let query = db
         .selectFrom('notifications')
         .selectAll()
+        .select(
+          sql<string>`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+            'cursor_ts',
+          ),
+        )
         .where('workspace_id', '=', workspaceId)
         .where('recipient_user_id', '=', recipientUserId);
 
       if (options.cursor !== undefined) {
         const { createdAt, id } = options.cursor;
-        query = query.where((eb) =>
-          eb.or([
-            eb('created_at', '<', createdAt),
-            eb.and([eb('created_at', '=', createdAt), eb('id', '<', id)]),
-          ]),
+        query = query.where(
+          sql<boolean>`(created_at, id) < (${createdAt}::timestamptz, ${id}::uuid)`,
         );
       }
 
@@ -97,7 +110,7 @@ export function createNotificationsRepo(db: Kysely<Database>): NotificationsRepo
         .limit(options.limit ?? 50)
         .execute();
 
-      return rows.map(mapNotificationDto);
+      return rows.map(mapNotificationListItem);
     },
 
     countUnread(workspaceId: string, recipientUserId: string): Promise<number> {
@@ -154,15 +167,15 @@ export function createNotificationsRepo(db: Kysely<Database>): NotificationsRepo
 }
 
 const notificationCursorSchema = z.object({
-  createdAt: z.string().datetime(),
+  createdAt: z.string().min(1),
   id: z.string().uuid(),
 });
 
-function encodeNotificationCursor(notification: Pick<NotificationDto, 'createdAt' | 'id'>): string {
+function encodeNotificationCursor(cursor: NotificationCursor): string {
   return Buffer.from(
     JSON.stringify({
-      createdAt: notification.createdAt,
-      id: notification.id,
+      createdAt: cursor.createdAt,
+      id: cursor.id,
     }),
     'utf8',
   ).toString('base64url');
@@ -172,8 +185,11 @@ function decodeNotificationCursor(rawCursor: string): NotificationCursor {
   try {
     const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
     const parsed = notificationCursorSchema.parse(JSON.parse(decoded));
+    if (Number.isNaN(Date.parse(parsed.createdAt))) {
+      throw new Error('Invalid cursor timestamp');
+    }
     return {
-      createdAt: new Date(parsed.createdAt),
+      createdAt: parsed.createdAt,
       id: parsed.id,
     };
   } catch {
@@ -203,12 +219,29 @@ export async function listNotificationsPage(
   ]);
 
   const hasMore = rows.length > limit;
-  const items = hasMore ? rows.slice(0, limit) : rows;
-  const lastItem = items.at(-1);
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const lastRow = pageRows.at(-1);
+  const items: NotificationDto[] = pageRows.map((item) => ({
+    id: item.id,
+    workspaceId: item.workspaceId,
+    recipientUserId: item.recipientUserId,
+    workItemId: item.workItemId,
+    type: item.type,
+    title: item.title,
+    body: item.body,
+    readAt: item.readAt,
+    createdAt: item.createdAt,
+  }));
 
   return {
     items,
     unreadCount,
-    nextCursor: hasMore && lastItem !== undefined ? encodeNotificationCursor(lastItem) : null,
+    nextCursor:
+      hasMore && lastRow !== undefined
+        ? encodeNotificationCursor({
+            createdAt: lastRow.cursorTs ?? lastRow.createdAt,
+            id: lastRow.id,
+          })
+        : null,
   };
 }

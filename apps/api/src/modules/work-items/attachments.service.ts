@@ -214,6 +214,20 @@ export function createAttachmentsService(deps: AttachmentsServiceDependencies): 
         });
       }
 
+      if (row.checksum_sha256 !== null) {
+        throw new AppError({
+          code: 'CONFLICT',
+          detail: 'Attachment payload has already been uploaded.',
+        });
+      }
+
+      if (data.length !== Number(row.byte_size)) {
+        throw new AppError({
+          code: 'VALIDATION_ERROR',
+          detail: 'Uploaded payload size does not match registered byteSize.',
+        });
+      }
+
       const checksumSha256 = createHash('sha256').update(data).digest('hex');
       await deps.storageAdapter.putObject(storageKey, data);
 

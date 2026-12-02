@@ -48,50 +48,70 @@ export function WorkItemQueue() {
   const initialQuery = (searchParams?.get('q') ?? '').trim();
 
   const [items, setItems] = React.useState<WorkItem[]>([]);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
   const [members, setMembers] = React.useState<WorkspaceMember[]>([]);
   const [kindFilter, setKindFilter] = React.useState<'' | WorkItemKind>('');
   const [statusFilter, setStatusFilter] = React.useState<'' | WorkItemStatus>('');
   const [searchInput, setSearchInput] = React.useState(initialQuery);
   const [appliedQuery, setAppliedQuery] = React.useState(initialQuery);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [isLoadingMore, setIsLoadingMore] = React.useState(false);
   const [pageError, setPageError] = React.useState<PageErrorState | null>(null);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = React.useState(false);
 
-  const loadQueue = React.useCallback(async () => {
-    setIsLoading(true);
-    setPageError(null);
-    try {
-      const query: ListWorkItemsQuery = {};
-      if (kindFilter !== '') {
-        query.kind = kindFilter;
-      }
-      if (statusFilter !== '') {
-        query.status = statusFilter;
-      }
-      if (appliedQuery !== '') {
-        query.q = appliedQuery;
-      }
-
-      const res = await listWorkItems(activeWorkspace.id, query);
-      setItems(res.data.items);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setPageError({
-          title: err.title,
-          detail: err.detail,
-          requestId: err.requestId,
-        });
+  const loadQueue = React.useCallback(
+    async (cursor?: string) => {
+      const isFirstPage = cursor === undefined;
+      if (isFirstPage) {
+        setIsLoading(true);
+        setNextCursor(null);
       } else {
-        setPageError({
-          title: 'Unable to Load Work Items',
-          detail: 'Could not load work items for this workspace. Please try again.',
-        });
+        setIsLoadingMore(true);
       }
-    } finally {
-      setIsLoading(false);
-    }
-  }, [activeWorkspace.id, kindFilter, statusFilter, appliedQuery]);
+      setPageError(null);
+      try {
+        const query: ListWorkItemsQuery = {};
+        if (kindFilter !== '') {
+          query.kind = kindFilter;
+        }
+        if (statusFilter !== '') {
+          query.status = statusFilter;
+        }
+        if (appliedQuery !== '') {
+          query.q = appliedQuery;
+        }
+        if (cursor !== undefined) {
+          query.cursor = cursor;
+        }
+
+        const res = await listWorkItems(activeWorkspace.id, query);
+        setItems((prev) => {
+          const base = isFirstPage ? [] : prev;
+          const seen = new Set(base.map((item) => item.id));
+          return [...base, ...res.data.items.filter((item) => !seen.has(item.id))];
+        });
+        setNextCursor(res.data.nextCursor);
+      } catch (err) {
+        if (err instanceof ApiClientError) {
+          setPageError({
+            title: err.title,
+            detail: err.detail,
+            requestId: err.requestId,
+          });
+        } else {
+          setPageError({
+            title: 'Unable to Load Work Items',
+            detail: 'Could not load work items for this workspace. Please try again.',
+          });
+        }
+      } finally {
+        setIsLoading(false);
+        setIsLoadingMore(false);
+      }
+    },
+    [activeWorkspace.id, kindFilter, statusFilter, appliedQuery],
+  );
 
   React.useEffect(() => {
     void loadQueue();
@@ -169,7 +189,11 @@ export function WorkItemQueue() {
   const encodedSlug = encodeURIComponent(activeWorkspace.slug);
 
   return (
-    <section aria-labelledby="work-items-heading" className="space-y-6">
+    <section
+      aria-labelledby="work-items-heading"
+      aria-busy={isLoading || isLoadingMore ? 'true' : undefined}
+      className="space-y-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1
@@ -354,44 +378,59 @@ export function WorkItemQueue() {
           )}
         </div>
       ) : (
-        <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-          {items.map((item) => {
-            const kindMeta = WORK_ITEM_KIND_META[item.kind];
-            const statusMeta = WORK_ITEM_STATUS_META[item.status];
-            const priorityMeta = WORK_ITEM_PRIORITY_META[item.priority];
-            const assigneeLabel =
-              item.assigneeId !== null
-                ? (memberNameById.get(item.assigneeId) ?? item.assigneeId)
-                : 'Unassigned';
+        <>
+          <ul className="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+            {items.map((item) => {
+              const kindMeta = WORK_ITEM_KIND_META[item.kind];
+              const statusMeta = WORK_ITEM_STATUS_META[item.status];
+              const priorityMeta = WORK_ITEM_PRIORITY_META[item.priority];
+              const assigneeLabel =
+                item.assigneeId !== null
+                  ? (memberNameById.get(item.assigneeId) ?? item.assigneeId)
+                  : 'Unassigned';
 
-            return (
-              <li key={item.id} className="p-4 transition-colors hover:bg-slate-50">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <a
-                      href={`/w/${encodedSlug}/work-items/${encodeURIComponent(item.id)}`}
-                      className={`inline-block rounded text-base font-semibold text-slate-900 hover:text-indigo-700 ${FOCUS_RING_CLASSES}`}
-                    >
-                      {item.title}
-                    </a>
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <Badge variant={kindMeta.variant}>{kindMeta.label}</Badge>
-                      <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-                      <Badge variant={priorityMeta.variant}>{priorityMeta.label}</Badge>
+              return (
+                <li key={item.id} className="p-4 transition-colors hover:bg-slate-50">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <a
+                        href={`/w/${encodedSlug}/work-items/${encodeURIComponent(item.id)}`}
+                        className={`inline-block rounded text-base font-semibold text-slate-900 hover:text-indigo-700 ${FOCUS_RING_CLASSES}`}
+                      >
+                        {item.title}
+                      </a>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <Badge variant={kindMeta.variant}>{kindMeta.label}</Badge>
+                        <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                        <Badge variant={priorityMeta.variant}>{priorityMeta.label}</Badge>
+                      </div>
+                    </div>
+
+                    <div className="text-right text-xs text-slate-600">
+                      <p>Assignee: {assigneeLabel}</p>
+                      <p className="mt-1 font-mono text-slate-500">
+                        v{item.version} · {formatDateTime(item.createdAt)}
+                      </p>
                     </div>
                   </div>
-
-                  <div className="text-right text-xs text-slate-600">
-                    <p>Assignee: {assigneeLabel}</p>
-                    <p className="mt-1 font-mono text-slate-500">
-                      v{item.version} · {formatDateTime(item.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+          {nextCursor !== null ? (
+            <div className="flex justify-center">
+              <Button
+                variant="secondary"
+                size="sm"
+                isLoading={isLoadingMore}
+                disabled={isLoadingMore}
+                onClick={() => void loadQueue(nextCursor)}
+              >
+                Load more
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );

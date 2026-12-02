@@ -5,10 +5,12 @@ import { Redis } from 'ioredis';
 import { sql, type Kysely } from 'kysely';
 import type { Logger } from 'pino';
 import type { Database } from '../../db/types.js';
+import { decryptInvitationToken } from '../../lib/invitation-token-cipher.js';
 import { recordNotificationRetry, recordOutboxPendingAgeSeconds } from '../../lib/metrics.js';
 import type { EmailAdapter } from './email-adapter.js';
 import {
   createOutboxRepo,
+  DEFAULT_OUTBOX_LEASE_MS,
   formatInAppNotification,
   formatInvitationEmail,
   parseOutboxEventEnvelope,
@@ -49,7 +51,10 @@ export interface CreateNotificationWorkerOptions {
   batchSize?: number | undefined;
   concurrency?: number | undefined;
   maxAttempts?: number | undefined;
+  leaseMs?: number | undefined;
   backoffDelaysMs?: readonly number[] | undefined;
+  tokenEncryptionSecret?: string | undefined;
+  appUrl?: string | undefined;
 }
 
 export interface NotificationWorker {
@@ -99,8 +104,12 @@ export function createNotificationWorker(
     batchSize = 50,
     concurrency = 5,
     maxAttempts = DEFAULT_MAX_OUTBOX_ATTEMPTS,
+    leaseMs = DEFAULT_OUTBOX_LEASE_MS,
     backoffDelaysMs = OUTBOX_BACKOFF_DELAYS_MS,
+    tokenEncryptionSecret,
+    appUrl = 'http://localhost:3000',
   } = options;
+  const normalizedAppUrl = appUrl.replace(/\/+$/, '');
 
   const outboxRepo = createOutboxRepo(db);
   const queueConnection = createBullMqRedisConnection(redisUrl, 'queue', logger);
@@ -131,7 +140,11 @@ export function createNotificationWorker(
 
       try {
         const row = await outboxRepo.getById(outboxEventId);
-        if (row === null || row.status === 'delivered') {
+        if (
+          row === null ||
+          row.status === 'delivered' ||
+          (row.status === 'failed' && row.attempts >= maxAttempts)
+        ) {
           return;
         }
 
@@ -151,7 +164,22 @@ export function createNotificationWorker(
               workspaceName = workspace?.name ?? 'Orbitdesk';
             }
 
-            const email = formatInvitationEmail(envelope.payload, workspaceName);
+            let acceptUrl: string | undefined;
+            if (envelope.payload.encryptedToken !== undefined) {
+              if (tokenEncryptionSecret === undefined) {
+                throw new Error(
+                  'Notification worker is missing tokenEncryptionSecret to decrypt invitation token.',
+                );
+              }
+              const rawToken = decryptInvitationToken(
+                envelope.payload.encryptedToken,
+                tokenEncryptionSecret,
+                `${row.workspaceId}:${envelope.payload.invitationId}`,
+              );
+              acceptUrl = `${normalizedAppUrl}/invitations/${rawToken}`;
+            }
+
+            const email = formatInvitationEmail(envelope.payload, workspaceName, acceptUrl);
             if (row.deliveredAt === null) {
               await emailAdapter.send({
                 to: envelope.payload.recipientEmail,
@@ -166,7 +194,9 @@ export function createNotificationWorker(
             }
 
             const deliveredAt = new Date();
-            await outboxRepo.markDelivered(row.id, deliveredAt);
+            await outboxRepo.markDelivered(row.id, deliveredAt, {
+              scrubPayloadKeys: ['encryptedToken'],
+            });
             recordOutboxPendingAgeSeconds(
               Math.max(0, (deliveredAt.getTime() - row.createdAt.getTime()) / 1000),
               { phase: 'delivery' },
@@ -239,6 +269,7 @@ export function createNotificationWorker(
                 last_error: null,
               })
               .where('id', '=', row.id)
+              .where('status', '!=', 'delivered')
               .execute();
           });
 
@@ -250,8 +281,8 @@ export function createNotificationWorker(
           const errorMessage = err instanceof Error ? err.message : String(err);
           const nextAttempts = row.attempts + 1;
           const delayMs = getOutboxBackoffDelayMs(nextAttempts, backoffDelaysMs);
-          const nextAvailableAt = new Date(Date.now() + delayMs);
           const terminal = nextAttempts >= maxAttempts || jobAttemptsExhausted;
+          const nextAvailableAt = new Date(Date.now() + delayMs + (terminal ? 0 : leaseMs));
 
           await outboxRepo.markAttemptFailed(row.id, {
             attempts: nextAttempts,
@@ -341,11 +372,13 @@ export function createNotificationWorker(
           batchSize,
           maxAttempts,
           workspaceId,
+          leaseMs,
         });
 
         let enqueuedCount = 0;
         for (const event of claimed) {
           try {
+            const remainingAttempts = Math.max(1, maxAttempts - event.attempts);
             await queue.add(
               'deliver',
               {
@@ -354,6 +387,7 @@ export function createNotificationWorker(
               },
               {
                 jobId: toBullMqJobId(event.idempotencyKey),
+                attempts: remainingAttempts,
               },
             );
             enqueuedCount += 1;

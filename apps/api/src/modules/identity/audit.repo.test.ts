@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDbClient, type DbClient } from '../../db/client.js';
 import { runMigrations } from '../../db/migrate.js';
-import { createAuditRepo } from './audit.repo.js';
+import { createAuditRepo, listWorkspaceAuditEntriesPage } from './audit.repo.js';
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ?? 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
@@ -150,5 +150,54 @@ describe('audit.repo (append-only, workspace-scoped)', () => {
       workItemId: workItemEntityId,
     });
     expect(workItemTimeline.map((entry) => entry.id)).toEqual([relatedComment.id, second.id]);
+  });
+
+  it('preserves microsecond timestamps in audit cursor pagination without skipping rows in the same millisecond', async () => {
+    const repo = createAuditRepo(dbClient.db);
+    const entityId = randomUUID();
+
+    const insertWithTimestamp = async (createdAtIso: string, action: string): Promise<string> => {
+      const result = await dbClient.pool.query<{ id: string }>(
+        `INSERT INTO audit_entries (workspace_id, actor_user_id, entity_type, entity_id, action, metadata, created_at)
+         VALUES ($1::uuid, $2::uuid, 'work_item', $3::uuid, $4, '{}'::jsonb, $5::timestamptz)
+         RETURNING id`,
+        [workspaceAId, userId, entityId, action, createdAtIso],
+      );
+      const insertedId = result.rows[0]?.id;
+      if (insertedId === undefined) {
+        throw new Error('Expected inserted audit entry id');
+      }
+      return insertedId;
+    };
+
+    const oldestId = await insertWithTimestamp('2026-11-25T10:00:00.123100Z', 'work_item.step_1');
+    const middleId = await insertWithTimestamp('2026-11-25T10:00:00.123500Z', 'work_item.step_2');
+    const newestId = await insertWithTimestamp('2026-11-25T10:00:00.123900Z', 'work_item.step_3');
+
+    const page1 = await listWorkspaceAuditEntriesPage(repo, workspaceAId, {
+      entityType: 'work_item',
+      entityId,
+      limit: 1,
+    });
+    expect(page1.items.map((item) => item.id)).toEqual([newestId]);
+    expect(page1.nextCursor).not.toBeNull();
+
+    const page2 = await listWorkspaceAuditEntriesPage(repo, workspaceAId, {
+      entityType: 'work_item',
+      entityId,
+      limit: 1,
+      cursor: page1.nextCursor ?? undefined,
+    });
+    expect(page2.items.map((item) => item.id)).toEqual([middleId]);
+    expect(page2.nextCursor).not.toBeNull();
+
+    const page3 = await listWorkspaceAuditEntriesPage(repo, workspaceAId, {
+      entityType: 'work_item',
+      entityId,
+      limit: 1,
+      cursor: page2.nextCursor ?? undefined,
+    });
+    expect(page3.items.map((item) => item.id)).toEqual([oldestId]);
+    expect(page3.nextCursor).toBeNull();
   });
 });

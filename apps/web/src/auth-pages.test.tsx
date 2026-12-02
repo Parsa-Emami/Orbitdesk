@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pushMock = vi.fn();
+let mockSearch = '';
 
 vi.mock('next/navigation.js', () => ({
   useRouter: () => ({
     push: pushMock,
   }),
+  useSearchParams: () => new URLSearchParams(mockSearch),
 }));
 
 import LoginPage from './app/(auth)/login/page.js';
@@ -137,11 +139,53 @@ describe('api-client', () => {
 
     expect(resolvePostAuthRedirect({ workspaces: [] })).toBe('/workspaces/new');
   });
+
+  it('resolvePostAuthRedirect honors safe relative next paths and rejects open-redirect payloads', () => {
+    const workspaces = [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        slug: 'acme-ops',
+        name: 'Acme Ops',
+        role: 'owner' as const,
+      },
+    ];
+
+    expect(
+      resolvePostAuthRedirect({
+        next: '/invitations/inv_tok_123',
+        workspaces,
+      }),
+    ).toBe('/invitations/inv_tok_123');
+
+    expect(
+      resolvePostAuthRedirect({
+        next: '/w/acme-ops/work-items?status=open',
+        workspaces,
+      }),
+    ).toBe('/w/acme-ops/work-items?status=open');
+
+    for (const unsafeNext of [
+      '//evil.com',
+      'https://evil.com',
+      '/\\evil',
+      'javascript:alert(1)',
+      '/invitations/tok\r\nSet-Cookie:a=b',
+      '   ',
+    ]) {
+      expect(
+        resolvePostAuthRedirect({
+          next: unsafeNext,
+          workspaces,
+        }),
+      ).toBe('/w/acme-ops');
+    }
+  });
 });
 
 describe('LoginPage', () => {
   beforeEach(() => {
     pushMock.mockReset();
+    mockSearch = '';
   });
 
   afterEach(() => {
@@ -319,11 +363,107 @@ describe('LoginPage', () => {
     expect(alert429.textContent).toContain('req_429_login');
     expect(document.activeElement).toBe(emailInput);
   });
+
+  it('redirects to safe ?next path after login and preserves ?next on register link', async () => {
+    mockSearch = 'next=%2Finvitations%2Finv_tok_123';
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      createJsonResponse(
+        {
+          data: {
+            user: {
+              id: '22222222-2222-4222-8222-222222222222',
+              email: 'alice@example.com',
+              displayName: 'Alice',
+            },
+            workspaces: [
+              {
+                id: '11111111-1111-4111-8111-111111111111',
+                slug: 'acme-ops',
+                name: 'Acme Ops',
+                role: 'owner',
+              },
+            ],
+          },
+          meta: { requestId: 'req_login_next' },
+        },
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<LoginPage />);
+
+    const registerLink = screen.getByRole('link', { name: 'Create an account' });
+    expect(registerLink.getAttribute('href')).toBe('/register?next=%2Finvitations%2Finv_tok_123');
+
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'alice@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'very-secure-password' },
+    });
+    submitParentForm(screen.getByLabelText('Email address'));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/invitations/inv_tok_123');
+    });
+  });
+
+  it('rejects open-redirect ?next payloads on login and falls back to workspace redirect', async () => {
+    for (const payload of ['//evil.com', 'https://evil.com', '/\\evil']) {
+      cleanup();
+      pushMock.mockReset();
+      mockSearch = `next=${encodeURIComponent(payload)}`;
+
+      const fetchMock = vi.fn().mockResolvedValueOnce(
+        createJsonResponse(
+          {
+            data: {
+              user: {
+                id: '22222222-2222-4222-8222-222222222222',
+                email: 'alice@example.com',
+                displayName: 'Alice',
+              },
+              workspaces: [
+                {
+                  id: '11111111-1111-4111-8111-111111111111',
+                  slug: 'acme-ops',
+                  name: 'Acme Ops',
+                  role: 'owner',
+                },
+              ],
+            },
+            meta: { requestId: 'req_login_unsafe' },
+          },
+          { status: 200 },
+        ),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<LoginPage />);
+
+      const registerLink = screen.getByRole('link', { name: 'Create an account' });
+      expect(registerLink.getAttribute('href')).toBe('/register');
+
+      fireEvent.change(screen.getByLabelText('Email address'), {
+        target: { value: 'alice@example.com' },
+      });
+      fireEvent.change(screen.getByLabelText('Password'), {
+        target: { value: 'very-secure-password' },
+      });
+      submitParentForm(screen.getByLabelText('Email address'));
+
+      await waitFor(() => {
+        expect(pushMock).toHaveBeenCalledWith('/w/acme-ops');
+      });
+    }
+  });
 });
 
 describe('RegisterPage', () => {
   beforeEach(() => {
     pushMock.mockReset();
+    mockSearch = '';
   });
 
   afterEach(() => {
@@ -393,6 +533,83 @@ describe('RegisterPage', () => {
     vi.stubGlobal('fetch', fetch201);
 
     submitParentForm(displayNameInput);
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/workspaces/new');
+    });
+  });
+
+  it('redirects to safe ?next path after registration, preserves ?next on login link, and rejects unsafe ?next', async () => {
+    mockSearch = 'next=%2Finvitations%2Finv_tok_456';
+    const fetch201 = vi.fn().mockResolvedValueOnce(
+      createJsonResponse(
+        {
+          data: {
+            user: {
+              id: '22222222-2222-4222-8222-222222222222',
+              email: 'alice@example.com',
+              displayName: 'Alice Doe',
+            },
+          },
+          meta: { requestId: 'req_201_next' },
+        },
+        { status: 201 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetch201);
+
+    render(<RegisterPage />);
+
+    const loginLink = screen.getByRole('link', { name: 'Sign in' });
+    expect(loginLink.getAttribute('href')).toBe('/login?next=%2Finvitations%2Finv_tok_456');
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Alice Doe' } });
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'alice@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'super-secure-password' },
+    });
+    submitParentForm(screen.getByLabelText('Display name'));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/invitations/inv_tok_456');
+    });
+
+    // Unsafe open-redirect payload falls back to /workspaces/new
+    cleanup();
+    pushMock.mockReset();
+    mockSearch = `next=${encodeURIComponent('//evil.com')}`;
+
+    const fetchUnsafe = vi.fn().mockResolvedValueOnce(
+      createJsonResponse(
+        {
+          data: {
+            user: {
+              id: '22222222-2222-4222-8222-222222222222',
+              email: 'alice@example.com',
+              displayName: 'Alice Doe',
+            },
+          },
+          meta: { requestId: 'req_201_unsafe' },
+        },
+        { status: 201 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchUnsafe);
+
+    render(<RegisterPage />);
+
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/login');
+
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Alice Doe' } });
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'alice@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'super-secure-password' },
+    });
+    submitParentForm(screen.getByLabelText('Display name'));
+
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/workspaces/new');
     });

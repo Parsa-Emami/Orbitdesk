@@ -24,7 +24,6 @@ import { ApprovalPanel } from './approval-panel.js';
 import { AttachmentsPanel } from './attachments-panel.js';
 import { CommentsPanel } from './comments-panel.js';
 import {
-  ALLOWED_STATUS_TRANSITIONS,
   APPROVAL_STATUS_META,
   STATUS_TRANSITION_BUTTONS,
   WORK_ITEM_KIND_META,
@@ -32,6 +31,7 @@ import {
   WORK_ITEM_STATUS_META,
   formatAuditSummary,
   formatDateTime,
+  getAllowedStatusTransitions,
 } from './work-item-meta.js';
 
 export interface WorkItemDetailProps {
@@ -236,7 +236,11 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
   const kindMeta = WORK_ITEM_KIND_META[workItem.kind];
   const statusMeta = WORK_ITEM_STATUS_META[workItem.status];
   const priorityMeta = WORK_ITEM_PRIORITY_META[workItem.priority];
-  const allowedNextStatuses = ALLOWED_STATUS_TRANSITIONS[workItem.status];
+  const allowedNextStatuses = getAllowedStatusTransitions(workItem.kind, workItem.status);
+  const canMutateWorkItem =
+    activeWorkspace.role !== 'member' ||
+    user.id === workItem.requesterId ||
+    user.id === workItem.assigneeId;
   const requesterLabel = memberNameById.get(workItem.requesterId) ?? workItem.requesterId;
   const assigneeLabel =
     workItem.assigneeId !== null
@@ -351,6 +355,11 @@ export function WorkItemDetail({ workItemId }: WorkItemDetailProps) {
           <p className="mt-2 text-sm text-slate-600">
             No further status transitions are available from{' '}
             <span className="font-medium">{statusMeta.label}</span>.
+          </p>
+        ) : !canMutateWorkItem ? (
+          <p className="mt-2 text-sm text-slate-600">
+            Only workspace Owners, Admins, the requester, or the assignee can update this work
+            item&apos;s status.
           </p>
         ) : (
           <div className="mt-3 flex flex-wrap gap-3">

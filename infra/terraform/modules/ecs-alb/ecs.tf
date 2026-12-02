@@ -77,7 +77,7 @@ resource "aws_ecs_task_definition" "web" {
   cpu                      = tostring(var.web_cpu)
   memory                   = tostring(var.web_memory)
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.task["web"].arn
 
   container_definitions = jsonencode([
     {
@@ -122,7 +122,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = tostring(var.api_cpu)
   memory                   = tostring(var.api_memory)
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.task["api"].arn
 
   container_definitions = jsonencode([
     {
@@ -137,7 +137,10 @@ resource "aws_ecs_task_definition" "api" {
       ]
       environment = concat(
         local.api_shared_environment,
-        [{ name = "OTEL_SERVICE_NAME", value = "orbitdesk-api" }],
+        [
+          { name = "OTEL_SERVICE_NAME", value = "orbitdesk-api" },
+          { name = "TRUST_PROXY_HOPS", value = "1" },
+        ],
         local.otel_env,
       )
       secrets = local.api_secrets
@@ -164,7 +167,7 @@ resource "aws_ecs_task_definition" "worker" {
   cpu                      = tostring(var.worker_cpu)
   memory                   = tostring(var.worker_memory)
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.task["worker"].arn
 
   container_definitions = jsonencode([
     {
@@ -201,7 +204,7 @@ resource "aws_ecs_task_definition" "migrate" {
   cpu                      = tostring(var.migrate_cpu)
   memory                   = tostring(var.migrate_memory)
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.task["migrate"].arn
 
   container_definitions = jsonencode([
     {

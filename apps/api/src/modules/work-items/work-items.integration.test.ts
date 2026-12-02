@@ -329,6 +329,15 @@ describe('work items creation, workspace-scoped queue listing, and detail integr
     expect(nonMemberListRes.status).toBe(403);
     expect(problemDetailsSchema.parse(nonMemberListRes.body).code).toBe('WORKSPACE_ACCESS_DENIED');
 
+    // Service-level defense-in-depth rejects non-member requester_id at creation time
+    const directWorkItemsService = createWorkItemsService({ db: dbClient.db });
+    await expect(
+      directWorkItemsService.createWorkItem(wsA, ownerB.userId, {
+        kind: 'task',
+        title: 'Direct service non-member item',
+      }),
+    ).rejects.toMatchObject({ code: 'WORKSPACE_ACCESS_DENIED' });
+
     // Create item in wsB, then fetch it via wsA -> 404 RESOURCE_NOT_FOUND
     const createBRes = await request(app)
       .post(`/api/workspaces/${wsB}/work-items`)

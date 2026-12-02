@@ -35,9 +35,14 @@
 ## 3. Endpoints
 
 ### Health & OpenAPI
-#### `GET /api/health/live` & `GET /api/health/ready`
+#### `GET /api/health/live`
 - **Authentication:** Public
-- **Response (`200` / `503`):** `{ "data": { "status": "ok", "postgres": "up", "redis": "up" } }`
+- **Response (`200`):** `{ "data": { "status": "ok" }, "meta": { "requestId": "..." } }`
+
+#### `GET /api/health/ready`
+- **Authentication:** Public
+- **Response (`200`):** `{ "data": { "status": "ok", "postgres": "up", "redis": "up" }, "meta": { "requestId": "..." } }`
+- **Response (`503`):** RFC 9457 `application/problem+json` envelope with `"status": 503` and `"code": "DEPENDENCY_UNAVAILABLE"`.
 
 #### `GET /api/openapi.json`
 - **Authentication:** Public

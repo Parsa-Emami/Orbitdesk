@@ -127,7 +127,7 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
 
   router.patch('/:workItemId', async (req, res, next) => {
     try {
-      const { auth, workspace } = requireScopedContext(req);
+      const { auth, workspace, membership } = requireScopedContext(req);
       const { workItemId } = workItemIdParamsSchema.parse({
         workspaceId: workspace.id,
         workItemId: req.params['workItemId'],
@@ -135,7 +135,7 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
       const input = updateWorkItemRequestSchema.parse(req.body);
       const result = await deps.workItemsService.updateWorkItem(
         workspace.id,
-        auth.user.id,
+        { userId: auth.user.id, role: membership.role },
         workItemId,
         input,
       );
@@ -154,6 +154,17 @@ export function createWorkItemsRouter(deps: WorkItemsRouterDependencies): Router
 
       res.status(200).json(createSuccessEnvelope(result, req.requestId));
     } catch (err) {
+      if (err instanceof AppError && err.code === 'INSUFFICIENT_ROLE') {
+        req.log.warn(
+          {
+            event: 'security.insufficient_role',
+            workspaceId: req.workspace?.id,
+            actorUserId: req.auth?.user.id,
+            workItemId: req.params['workItemId'],
+          },
+          err.detail,
+        );
+      }
       next(err);
     }
   });

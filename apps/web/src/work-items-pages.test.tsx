@@ -579,6 +579,62 @@ describe('WorkItemQueue (/w/[workspaceSlug]/work-items)', () => {
       expect(urls.some((url) => url.includes('q=staging'))).toBe(true);
     });
   });
+
+  it('loads additional pages with nextCursor and resets pagination when filters change', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/members')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { members: MEMBERS }, meta: { requestId: 'req_m' } },
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('kind=task')) {
+        return Promise.resolve(
+          createJsonResponse(
+            { data: { items: [WORK_ITEM_2], nextCursor: null }, meta: { requestId: 'req_task' } },
+            { status: 200 },
+          ),
+        );
+      }
+      const page = url.includes('cursor=cursor-page-2')
+        ? { items: [WORK_ITEM_1, WORK_ITEM_2], nextCursor: null }
+        : { items: [WORK_ITEM_1], nextCursor: 'cursor-page-2' };
+      return Promise.resolve(
+        createJsonResponse({ data: page, meta: { requestId: 'req_list' } }, { status: 200 }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderWithWorkspace(<WorkspaceWorkItemsPage />);
+
+    expect(
+      await screen.findByRole('link', { name: 'Provision staging database access' }),
+    ).toBeTruthy();
+
+    const loadMoreButton = screen.getByRole('button', { name: 'Load more' });
+    fireEvent.click(loadMoreButton);
+
+    expect(await screen.findByRole('link', { name: 'Rotate API staging keys' })).toBeTruthy();
+    expect(
+      screen.getAllByRole('link', { name: 'Provision staging database access' }),
+    ).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+
+    const listUrls = fetchMock.mock.calls
+      .map(([req]) => String(req))
+      .filter((url) => url.includes('/work-items'));
+    expect(listUrls.some((url) => url.includes('cursor=cursor-page-2'))).toBe(true);
+
+    fireEvent.change(screen.getByLabelText('Filter by kind'), { target: { value: 'task' } });
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'Provision staging database access' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Rotate API staging keys' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    });
+  });
 });
 
 interface DetailStubOptions {
@@ -1317,5 +1373,95 @@ describe('WorkItemDetail (/w/[workspaceSlug]/work-items/[workItemId])', () => {
     });
 
     expect(postedBodies).toHaveLength(0);
+  });
+
+  it('hides Mark Completed on in_progress Requests while showing it on in_progress Tasks, and hides transition buttons for unrelated Members', async () => {
+    const inProgressRequest: WorkItem = {
+      ...WORK_ITEM_1,
+      kind: 'request',
+      status: 'in_progress',
+      requesterId: OWNER_ID,
+      assigneeId: null,
+      version: 2,
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        handle: (url) => {
+          if (url.endsWith(`/work-items/${WORK_ITEM_1_ID}`)) {
+            return createJsonResponse(
+              {
+                data: {
+                  workItem: inProgressRequest,
+                  approvals: [],
+                  attachments: [],
+                  auditEntries: [AUDIT_1],
+                },
+                meta: { requestId: 'req_detail_req' },
+              },
+              { status: 200 },
+            );
+          }
+          return undefined;
+        },
+      }),
+    );
+
+    const { unmount } = renderWithWorkspace(<WorkspaceWorkItemDetailPage />, {
+      userId: OWNER_ID,
+      role: 'owner',
+    });
+
+    await screen.findByRole('heading', { name: inProgressRequest.title });
+    expect(screen.queryByRole('button', { name: 'Mark Completed' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancel Work Item' })).toBeTruthy();
+    unmount();
+
+    // Unrelated Member (neither requester nor assignee) cannot see status transition buttons
+    const { unmount: unmountMember } = renderWithWorkspace(<WorkspaceWorkItemDetailPage />, {
+      userId: MEMBER_ID,
+      role: 'member',
+    });
+    await screen.findByRole('heading', { name: inProgressRequest.title });
+    expect(screen.queryByRole('button', { name: 'Cancel Work Item' })).toBeNull();
+    unmountMember();
+
+    // In-progress Task DOES show Mark Completed and Cancel Work Item for Owner/requester/assignee
+    const inProgressTask: WorkItem = {
+      ...WORK_ITEM_2,
+      id: WORK_ITEM_1_ID,
+      kind: 'task',
+      status: 'in_progress',
+      version: 2,
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      stubDetailFetch({
+        handle: (url) => {
+          if (url.endsWith(`/work-items/${WORK_ITEM_1_ID}`)) {
+            return createJsonResponse(
+              {
+                data: {
+                  workItem: inProgressTask,
+                  approvals: [],
+                  attachments: [],
+                  auditEntries: [AUDIT_1],
+                },
+                meta: { requestId: 'req_detail_task' },
+              },
+              { status: 200 },
+            );
+          }
+          return undefined;
+        },
+      }),
+    );
+
+    renderWithWorkspace(<WorkspaceWorkItemDetailPage />, { userId: MEMBER_ID, role: 'member' });
+    await screen.findByRole('heading', { name: inProgressTask.title });
+    expect(screen.getByRole('button', { name: 'Mark Completed' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel Work Item' })).toBeTruthy();
   });
 });

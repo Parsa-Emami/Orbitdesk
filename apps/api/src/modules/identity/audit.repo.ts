@@ -19,7 +19,7 @@ export interface InsertAuditEntryInput {
 }
 
 export interface AuditEntryCursor {
-  createdAt: Date;
+  createdAt: string;
   id: string;
 }
 
@@ -44,6 +44,7 @@ export interface AuditEntry {
   action: string;
   metadata: Record<string, unknown>;
   createdAt: Date;
+  cursorTs?: string | undefined;
 }
 
 export interface AuditRepo {
@@ -51,7 +52,7 @@ export interface AuditRepo {
   listByWorkspace(workspaceId: string, options?: ListAuditEntriesOptions): Promise<AuditEntry[]>;
 }
 
-function mapAuditEntryRow(row: AuditEntryRow): AuditEntry {
+function mapAuditEntryRow(row: AuditEntryRow & { cursor_ts?: string }): AuditEntry {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -61,6 +62,7 @@ function mapAuditEntryRow(row: AuditEntryRow): AuditEntry {
     action: row.action,
     metadata: row.metadata,
     createdAt: row.created_at,
+    ...(row.cursor_ts !== undefined ? { cursorTs: row.cursor_ts } : {}),
   };
 }
 
@@ -103,6 +105,11 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
       let query = db
         .selectFrom('audit_entries')
         .selectAll()
+        .select(
+          sql<string>`to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+            'cursor_ts',
+          ),
+        )
         .where('workspace_id', '=', workspaceId);
 
       if (options.entityType !== undefined) {
@@ -128,11 +135,8 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
 
       if (options.cursor !== undefined) {
         const { createdAt, id } = options.cursor;
-        query = query.where((eb) =>
-          eb.or([
-            eb('created_at', '<', createdAt),
-            eb.and([eb('created_at', '=', createdAt), eb('id', '<', id)]),
-          ]),
+        query = query.where(
+          sql<boolean>`(created_at, id) < (${createdAt}::timestamptz, ${id}::uuid)`,
         );
       }
 
@@ -149,15 +153,15 @@ export function createAuditRepo(db: Kysely<Database>): AuditRepo {
 }
 
 const auditEntryCursorSchema = z.object({
-  createdAt: z.string().datetime(),
+  createdAt: z.string().min(1),
   id: z.string().uuid(),
 });
 
-function encodeAuditCursor(entry: AuditEntryDto): string {
+function encodeAuditCursor(cursor: AuditEntryCursor): string {
   return Buffer.from(
     JSON.stringify({
-      createdAt: entry.createdAt,
-      id: entry.id,
+      createdAt: cursor.createdAt,
+      id: cursor.id,
     }),
     'utf8',
   ).toString('base64url');
@@ -167,8 +171,11 @@ function decodeAuditCursor(rawCursor: string): AuditEntryCursor {
   try {
     const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
     const parsed = auditEntryCursorSchema.parse(JSON.parse(decoded));
+    if (Number.isNaN(Date.parse(parsed.createdAt))) {
+      throw new Error('Invalid cursor timestamp');
+    }
     return {
-      createdAt: new Date(parsed.createdAt),
+      createdAt: parsed.createdAt,
       id: parsed.id,
     };
   } catch {
@@ -211,10 +218,16 @@ export async function listWorkspaceAuditEntriesPage(
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
   const items = pageRows.map(serializeAuditEntryDto);
-  const lastItem = items.at(-1);
+  const lastRow = pageRows.at(-1);
 
   return {
     items,
-    nextCursor: hasMore && lastItem !== undefined ? encodeAuditCursor(lastItem) : null,
+    nextCursor:
+      hasMore && lastRow !== undefined
+        ? encodeAuditCursor({
+            createdAt: lastRow.cursorTs ?? lastRow.createdAt.toISOString(),
+            id: lastRow.id,
+          })
+        : null,
   };
 }

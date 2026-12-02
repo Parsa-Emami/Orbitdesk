@@ -8,6 +8,8 @@
 - `NODE_ENV=` — Node runtime mode (`development` | `test` | `production`).
 - `API_PORT=` — HTTP port for `apps/api` server process (default `4000` locally).
 - `WEB_PORT=` — HTTP port for `apps/web` Next.js process (default `3000` locally).
+- `TRUST_PROXY_HOPS=` — Non-negative integer number of trusted reverse-proxy hops for Express `trust proxy` / rate-limit IP resolution (default `0`).
+- `APP_URL=` — Optional canonical public base URL used by `apps/api` for generated links (falls back to the first `ALLOWED_ORIGINS` entry or `http://localhost:3000`).
 - `INTERNAL_API_ORIGIN=` — Internal origin used by `apps/web` `/api/*` rewrite proxy to reach `apps/api` (`http://localhost:4000` locally; `http://api:4000` in self-hosted Docker Compose; ALB/internal service DNS in AWS ECS).
 - `ALLOWED_ORIGINS=` — Comma-separated exact allowed `Origin` URL(s) enforced by Express CSRF/Origin verification (`http://localhost:3000` locally).
 - `DATABASE_URL=` — PostgreSQL connection string (`postgresql://orbitdesk:orbitdesk@localhost:5432/orbitdesk`).
@@ -36,10 +38,11 @@
 - `OTEL_SERVICE_NAME=` — OpenTelemetry service identifier (`orbitdesk-api`, `orbitdesk-worker`, `orbitdesk-web`).
 - `OTEL_EXPORTER_OTLP_ENDPOINT=` — Optional OTLP/HTTP collector endpoint (e.g., `http://localhost:4318` when running the local `grafana/otel-lgtm` Docker Compose `otel` profile, or a deployer-configured cloud OTLP backend). When unset or empty, OpenTelemetry tracing/metrics export is gracefully disabled (no-op) so local dev, unit tests, and CI run cleanly without a collector.
 - `LOG_LEVEL=` — Structured JSON logger level (`debug` | `info` | `warn` | `error`, default `info`).
+- `ROLLBACK_DRILL_PORT=` — Local port used by `npm run drill:rollback` (`scripts/drills/image-rollback-drill.ts`, default `13000`).
 
 ## Configuration Rules
 - `STORAGE_DRIVER=s3` requires `S3_BUCKET_NAME`; `EMAIL_TRANSPORT=ses` requires `SES_FROM_EMAIL`; `EMAIL_TRANSPORT=smtp` requires both `SMTP_HOST` and `SMTP_FROM`. Optional blank strings normalize to unset; configured sender addresses and endpoint URLs must be valid. SMTP ports must be integers from `1` through `65535`.
-- Validate all environment variables at process startup using a strict Zod schema in `packages/config` / `apps/api`; fail fast on missing or invalid variables.
+- Validate all environment variables at process startup using a strict Zod schema in `apps/api/src/config/env.ts`; fail fast on missing or invalid variables.
 - Never commit `.env` files or real secrets to Git (maintain a committed `.env.example` with safe local defaults).
 - Never expose private variables (`DATABASE_URL`, `REDIS_URL`, `SESSION_COOKIE_SECRET`, AWS credentials) to client-side code or `NEXT_PUBLIC_*` variables.
 - Keep local (`infra/docker`), CI (`test`), staging (`infra/terraform/envs/staging`), and production configurations strictly isolated.

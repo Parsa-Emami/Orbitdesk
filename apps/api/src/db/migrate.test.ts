@@ -445,7 +445,7 @@ describe('0003_work_items migration, composite FKs, indexes, and idempotent seed
     expect(byName.get('work_items_search_vector_gin_idx')).toContain('USING gin (search_vector)');
   });
 
-  it('enforces composite FKs on requester_id and assignee_id against memberships(workspace_id, user_id)', async () => {
+  it('enforces requester_id FK against users(id) and composite FK on assignee_id against memberships(workspace_id, user_id)', async () => {
     const userA = await dbClient.db
       .insertInto('users')
       .values({
@@ -507,15 +507,15 @@ describe('0003_work_items migration, composite FKs, indexes, and idempotent seed
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    // Cross-workspace requester_id rejected (23503)
+    // Unknown requester_id rejected (23503 against users(id))
     await expect(
       dbClient.db
         .insertInto('work_items')
         .values({
           workspace_id: ws1.id,
           kind: 'task',
-          title: 'Cross-tenant requester',
-          requester_id: userB.id,
+          title: 'Unknown requester',
+          requester_id: '00000000-0000-4000-8000-000000000999',
         })
         .execute(),
     ).rejects.toMatchObject({ code: '23503' });
@@ -542,6 +542,47 @@ describe('0003_work_items migration, composite FKs, indexes, and idempotent seed
         .where('id', '=', validItem.id)
         .execute(),
     ).rejects.toMatchObject({ code: '23503' });
+
+    // Deleting a membership for a user who authored a work item succeeds and preserves requester_id
+    await dbClient.db
+      .deleteFrom('memberships')
+      .where('workspace_id', '=', ws1.id)
+      .where('user_id', '=', userA.id)
+      .execute();
+
+    const persistedItem = await dbClient.db
+      .selectFrom('work_items')
+      .select('requester_id')
+      .where('id', '=', validItem.id)
+      .executeTakeFirstOrThrow();
+    expect(persistedItem.requester_id).toBe(userA.id);
+  });
+
+  it('applies 0007_work_items_requester_fk.sql idempotently via runner and raw SQL', async () => {
+    const secondRun = await runMigrations({
+      pool: dbClient.pool,
+      migrationsDir: realMigrationsDir,
+    });
+    expect(secondRun.skipped).toContain('0007_work_items_requester_fk.sql');
+
+    const sqlText = await readFile(
+      join(realMigrationsDir, '0007_work_items_requester_fk.sql'),
+      'utf8',
+    );
+    await expect(dbClient.pool.query(sqlText)).resolves.toBeDefined();
+
+    const fkRows = await dbClient.pool.query<{ conname: string }>(
+      `
+        SELECT conname
+        FROM pg_constraint
+        WHERE conrelid = 'work_items'::regclass
+          AND contype = 'f'
+      `,
+    );
+    const fkNames = new Set(fkRows.rows.map((r) => r.conname));
+    expect(fkNames.has('work_items_workspace_id_requester_id_fkey')).toBe(false);
+    expect(fkNames.has('work_items_requester_id_fkey')).toBe(true);
+    expect(fkNames.has('work_items_workspace_id_assignee_id_fkey')).toBe(true);
   });
 
   it('seeds acme-ops and beta-studio idempotently when run twice', async () => {
@@ -565,6 +606,41 @@ describe('0003_work_items migration, composite FKs, indexes, and idempotent seed
     expect(items).toHaveLength(5);
     expect(items.some((i) => i.kind === 'request')).toBe(true);
     expect(items.some((i) => i.kind === 'task')).toBe(true);
+
+    const bob = await dbClient.db
+      .selectFrom('users')
+      .select('id')
+      .where('email', '=', 'bob@acme-ops.example.com')
+      .executeTakeFirstOrThrow();
+    const alice = await dbClient.db
+      .selectFrom('users')
+      .select('id')
+      .where('email', '=', 'alice@acme-ops.example.com')
+      .executeTakeFirstOrThrow();
+    const acmeOps = seededWorkspaces.find((w) => w.slug === 'acme-ops');
+    expect(acmeOps).toBeDefined();
+
+    const approvals = await dbClient.db
+      .selectFrom('approvals')
+      .select([
+        'id',
+        'workspace_id',
+        'work_item_id',
+        'status',
+        'requested_by_user_id',
+        'approver_id',
+      ])
+      .where('work_item_id', '=', '30000000-0000-4000-8000-000000000003')
+      .execute();
+
+    expect(approvals).toHaveLength(1);
+    expect(approvals[0]).toMatchObject({
+      workspace_id: acmeOps?.id,
+      work_item_id: '30000000-0000-4000-8000-000000000003',
+      status: 'pending',
+      requested_by_user_id: bob.id,
+      approver_id: alice.id,
+    });
   });
 });
 

@@ -1,4 +1,5 @@
 import type {
+  ApprovalStatus,
   WorkItemKind,
   WorkItemPriority,
   WorkItemStatus,
@@ -39,6 +40,15 @@ interface SeedWorkItemSpec {
   description: string;
   requesterId: string;
   assigneeId: string | null;
+}
+
+interface SeedApprovalSpec {
+  id: string;
+  workspaceId: string;
+  workItemId: string;
+  status: ApprovalStatus;
+  requestedByUserId: string;
+  approverId: string | null;
 }
 
 export interface SeedSummary {
@@ -176,6 +186,17 @@ const SEED_WORK_ITEMS: readonly SeedWorkItemSpec[] = [
   },
 ];
 
+const SEED_APPROVALS: readonly SeedApprovalSpec[] = [
+  {
+    id: '40000000-0000-4000-8000-000000000001',
+    workspaceId: '20000000-0000-4000-8000-000000000001',
+    workItemId: '30000000-0000-4000-8000-000000000003',
+    status: 'pending',
+    requestedByUserId: '10000000-0000-4000-8000-000000000002',
+    approverId: '10000000-0000-4000-8000-000000000001',
+  },
+];
+
 export async function seedDatabase(db: Kysely<Database>): Promise<SeedSummary> {
   const passwordHash = await hashPassword(DEFAULT_SEED_PASSWORD);
 
@@ -268,6 +289,29 @@ export async function seedDatabase(db: Kysely<Database>): Promise<SeedSummary> {
           assignee_id: assigneeId,
         })
         .onConflict((oc) => oc.column('id').doNothing())
+        .execute();
+    }
+
+    for (const approval of SEED_APPROVALS) {
+      const workspaceId = workspaceIdBySeedId.get(approval.workspaceId) ?? approval.workspaceId;
+      const requestedByUserId =
+        userIdBySeedId.get(approval.requestedByUserId) ?? approval.requestedByUserId;
+      const approverId =
+        approval.approverId !== null
+          ? (userIdBySeedId.get(approval.approverId) ?? approval.approverId)
+          : null;
+
+      await trx
+        .insertInto('approvals')
+        .values({
+          id: approval.id,
+          workspace_id: workspaceId,
+          work_item_id: approval.workItemId,
+          status: approval.status,
+          requested_by_user_id: requestedByUserId,
+          approver_id: approverId,
+        })
+        .onConflict((oc) => oc.doNothing())
         .execute();
     }
 

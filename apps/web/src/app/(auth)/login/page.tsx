@@ -1,10 +1,15 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation.js';
+import { useRouter, useSearchParams } from 'next/navigation.js';
 import { loginRequestSchema } from '@orbitdesk/contracts';
 import { Alert, Button, FOCUS_RING_CLASSES, FormField } from '@orbitdesk/ui';
-import { ApiClientError, loginUser, resolvePostAuthRedirect } from '../../../lib/api-client.js';
+import {
+  ApiClientError,
+  loginUser,
+  resolvePostAuthRedirect,
+  sanitizeNextRedirect,
+} from '../../../lib/api-client.js';
 
 interface AlertErrorState {
   title: string;
@@ -12,8 +17,10 @@ interface AlertErrorState {
   requestId?: string | undefined;
 }
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const safeNext = sanitizeNextRedirect(searchParams.get('next'));
   const emailRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
 
@@ -62,7 +69,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     try {
       const res = await loginUser(parsed.data);
-      router.push(resolvePostAuthRedirect({ workspaces: res.data.workspaces }));
+      router.push(resolvePostAuthRedirect({ next: safeNext, workspaces: res.data.workspaces }));
     } catch (err) {
       if (err instanceof ApiClientError) {
         setAlertError({
@@ -143,7 +150,9 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-sm text-slate-600">
           Need an account?{' '}
           <a
-            href="/register"
+            href={
+              safeNext !== null ? `/register?next=${encodeURIComponent(safeNext)}` : '/register'
+            }
             className={`font-medium text-indigo-600 hover:text-indigo-700 ${FOCUS_RING_CLASSES} rounded`}
           >
             Create an account
@@ -151,5 +160,13 @@ export default function LoginPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <React.Suspense fallback={null}>
+      <LoginForm />
+    </React.Suspense>
   );
 }

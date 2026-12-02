@@ -45,14 +45,34 @@ export const APPROVAL_STATUS_META: Record<
   rejected: { label: 'Rejected', variant: 'danger' },
 };
 
-export const ALLOWED_STATUS_TRANSITIONS: Record<WorkItemStatus, readonly WorkItemStatus[]> = {
-  open: ['in_progress', 'cancelled'],
-  in_progress: ['completed', 'cancelled'],
-  in_review: [],
-  completed: [],
-  rejected: [],
-  cancelled: [],
+export const ALLOWED_STATUS_TRANSITIONS_BY_KIND: Record<
+  WorkItemKind,
+  Record<WorkItemStatus, readonly WorkItemStatus[]>
+> = {
+  task: {
+    open: ['in_progress', 'cancelled'],
+    in_progress: ['completed', 'cancelled'],
+    in_review: [],
+    completed: [],
+    rejected: [],
+    cancelled: [],
+  },
+  request: {
+    open: ['in_progress', 'cancelled'],
+    in_progress: ['cancelled'],
+    in_review: [],
+    completed: [],
+    rejected: [],
+    cancelled: [],
+  },
 };
+
+export function getAllowedStatusTransitions(
+  kind: WorkItemKind,
+  status: WorkItemStatus,
+): readonly WorkItemStatus[] {
+  return ALLOWED_STATUS_TRANSITIONS_BY_KIND[kind][status];
+}
 
 export const STATUS_TRANSITION_BUTTONS: Partial<
   Record<WorkItemStatus, { label: string; variant: ButtonVariant }>

@@ -31,7 +31,7 @@ import {
   toBullMqJobId,
   type NotificationWorker,
 } from './notification-worker.js';
-import { enqueueOutboxEvent } from './outbox.repo.js';
+import { createOutboxRepo, enqueueOutboxEvent } from './outbox.repo.js';
 
 const DATABASE_URL =
   process.env['DATABASE_URL'] ?? 'postgresql://orbitdesk:orbitdesk@127.0.0.1:5432/orbitdesk';
@@ -607,5 +607,277 @@ describe('transactional outbox repository and BullMQ notification worker', () =>
       trace.disable();
       context.disable();
     }
+  });
+
+  it('sets a lease deadline on claim and reclaims expired processing rows after worker crash', async () => {
+    const outboxRepo = createOutboxRepo(dbClient.db);
+    const idempotencyKey = `test:crash-reclaim:${runId}:${randomUUID()}`;
+    const t0 = new Date('2026-01-01T00:00:00.000Z');
+
+    const event = await enqueueOutboxEvent(dbClient.db, {
+      workspaceId,
+      idempotencyKey,
+      availableAt: t0,
+      eventType: 'comment.created',
+      payload: {
+        recipientUserId: userId,
+        workItemId,
+        workItemTitle: 'Upgrade staging RDS instance class',
+        commentId: randomUUID(),
+        authorUserId: actorId,
+        bodyPreview: 'Crash recovery test',
+      },
+    });
+
+    // Worker 1 claims the row and crashes before queue.add()
+    const initialClaim = await outboxRepo.claimDueEvents({
+      workspaceId,
+      now: t0,
+      maxAttempts: 5,
+    });
+    expect(initialClaim).toHaveLength(1);
+    const firstClaim = initialClaim[0];
+    expect(firstClaim?.id).toBe(event.id);
+    expect(firstClaim?.status).toBe('processing');
+    expect(firstClaim?.availableAt.getTime()).toBeGreaterThan(t0.getTime());
+
+    const leaseDeadline = firstClaim?.availableAt;
+    if (leaseDeadline === undefined) {
+      throw new Error('Expected leaseDeadline to be defined');
+    }
+
+    // Before lease expiry, another worker must not double-claim the row
+    const beforeExpiry = await outboxRepo.claimDueEvents({
+      workspaceId,
+      now: new Date(leaseDeadline.getTime() - 1),
+      maxAttempts: 5,
+    });
+    expect(beforeExpiry).toHaveLength(0);
+
+    // Once the lease expires, a worker reclaims the orphaned processing row
+    const reclaimed = await outboxRepo.claimDueEvents({
+      workspaceId,
+      now: leaseDeadline,
+      maxAttempts: 5,
+    });
+    expect(reclaimed).toHaveLength(1);
+    expect(reclaimed[0]?.id).toBe(event.id);
+    expect(reclaimed[0]?.availableAt.getTime()).toBeGreaterThan(leaseDeadline.getTime());
+
+    // Simulate expired processing row left behind by a crashed worker, then verify pollOnce delivers it
+    await dbClient.db
+      .updateTable('outbox_events')
+      .set({
+        status: 'processing',
+        available_at: new Date(Date.now() - 1_000),
+      })
+      .where('id', '=', event.id)
+      .execute();
+
+    const emailAdapter = createStubEmailAdapter({ logger: silentLogger });
+    const worker = createNotificationWorker({
+      db: dbClient.db,
+      redisUrl: REDIS_URL,
+      emailAdapter,
+      logger: silentLogger,
+      queueName: `test-outbox-reclaim-${randomUUID().slice(0, 8)}`,
+      workspaceId,
+      backoffDelaysMs: FAST_BACKOFF_DELAYS_MS,
+    });
+
+    try {
+      expect(await worker.pollOnce()).toBe(1);
+
+      await waitForCondition(async () => {
+        const row = await dbClient.db
+          .selectFrom('outbox_events')
+          .select('status')
+          .where('id', '=', event.id)
+          .executeTakeFirst();
+        return row?.status === 'delivered';
+      });
+
+      const notifications = await dbClient.db
+        .selectFrom('notifications')
+        .select('id')
+        .where('idempotency_key', '=', idempotencyKey)
+        .execute();
+      expect(notifications).toHaveLength(1);
+      expect(emailAdapter.deliveries).toHaveLength(1);
+    } finally {
+      await cleanupWorker(worker);
+    }
+  });
+
+  it('reclaims processing rows after non-terminal failure if Redis evicts the delayed BullMQ job', async () => {
+    const idempotencyKey = `test:redis-evict:${runId}:${randomUUID()}`;
+    const queueName = `test-outbox-evict-${randomUUID().slice(0, 8)}`;
+
+    const failingAdapter = createStubEmailAdapter({
+      logger: silentLogger,
+      onSend: () => {
+        throw new Error('transient SMTP outage before redis restart');
+      },
+    });
+
+    const worker1 = createNotificationWorker({
+      db: dbClient.db,
+      redisUrl: REDIS_URL,
+      emailAdapter: failingAdapter,
+      logger: silentLogger,
+      queueName,
+      workspaceId,
+      backoffDelaysMs: [60_000, 60_000, 60_000, 60_000, 60_000],
+      maxAttempts: 5,
+    });
+
+    const event = await enqueueOutboxEvent(dbClient.db, {
+      workspaceId,
+      idempotencyKey,
+      eventType: 'approval.submitted',
+      payload: {
+        recipientUserId: userId,
+        workItemId,
+        workItemTitle: 'Upgrade staging RDS instance class',
+        approvalId: randomUUID(),
+        requestedByUserId: actorId,
+      },
+    });
+
+    try {
+      expect(await worker1.pollOnce()).toBe(1);
+
+      // Wait until attempt 1 fails non-terminally and leaves row in status = 'processing' with attempts = 1
+      await waitForCondition(async () => {
+        const row = await dbClient.db
+          .selectFrom('outbox_events')
+          .select(['status', 'attempts'])
+          .where('id', '=', event.id)
+          .executeTakeFirst();
+        return row?.status === 'processing' && row.attempts === 1;
+      });
+    } finally {
+      // Simulate Redis restart / eviction wiping all delayed BullMQ jobs
+      await cleanupWorker(worker1);
+    }
+
+    // Fast-forward lease expiry on the orphaned processing row
+    await dbClient.db
+      .updateTable('outbox_events')
+      .set({ available_at: new Date(Date.now() - 1_000) })
+      .where('id', '=', event.id)
+      .execute();
+
+    const recoveringAdapter = createStubEmailAdapter({ logger: silentLogger });
+    const worker2 = createNotificationWorker({
+      db: dbClient.db,
+      redisUrl: REDIS_URL,
+      emailAdapter: recoveringAdapter,
+      logger: silentLogger,
+      queueName,
+      workspaceId,
+      backoffDelaysMs: FAST_BACKOFF_DELAYS_MS,
+      maxAttempts: 5,
+    });
+
+    try {
+      expect(await worker2.pollOnce()).toBe(1);
+
+      await waitForCondition(async () => {
+        const row = await dbClient.db
+          .selectFrom('outbox_events')
+          .select(['status', 'attempts'])
+          .where('id', '=', event.id)
+          .executeTakeFirst();
+        return row?.status === 'delivered';
+      });
+
+      const delivered = await dbClient.db
+        .selectFrom('outbox_events')
+        .selectAll()
+        .where('id', '=', event.id)
+        .executeTakeFirstOrThrow();
+      expect(delivered.status).toBe('delivered');
+      expect(delivered.attempts).toBe(2);
+      expect(delivered.last_error).toBeNull();
+
+      const notifications = await dbClient.db
+        .selectFrom('notifications')
+        .select('id')
+        .where('idempotency_key', '=', idempotencyKey)
+        .execute();
+      expect(notifications).toHaveLength(1);
+      expect(recoveringAdapter.deliveries).toHaveLength(1);
+    } finally {
+      await cleanupWorker(worker2);
+    }
+  });
+
+  it('does not reclaim exhausted processing rows and prevents late failures from regressing delivered rows', async () => {
+    const outboxRepo = createOutboxRepo(dbClient.db);
+    const t0 = new Date('2026-01-01T00:00:00.000Z');
+
+    const exhaustedEvent = await enqueueOutboxEvent(dbClient.db, {
+      workspaceId,
+      idempotencyKey: `test:exhausted-processing:${runId}:${randomUUID()}`,
+      availableAt: t0,
+      eventType: 'comment.created',
+      payload: {
+        recipientUserId: userId,
+        workItemId,
+        workItemTitle: 'Upgrade staging RDS instance class',
+        commentId: randomUUID(),
+        authorUserId: actorId,
+      },
+    });
+
+    await dbClient.db
+      .updateTable('outbox_events')
+      .set({
+        status: 'processing',
+        attempts: 5,
+        available_at: new Date(t0.getTime() - 1_000),
+      })
+      .where('id', '=', exhaustedEvent.id)
+      .execute();
+
+    const claimedExhausted = await outboxRepo.claimDueEvents({
+      workspaceId,
+      now: t0,
+      maxAttempts: 5,
+      leaseMs: 5_000,
+    });
+    expect(claimedExhausted).toHaveLength(0);
+
+    const deliveredEvent = await enqueueOutboxEvent(dbClient.db, {
+      workspaceId,
+      idempotencyKey: `test:delivered-guard:${runId}:${randomUUID()}`,
+      availableAt: t0,
+      eventType: 'comment.created',
+      payload: {
+        recipientUserId: userId,
+        workItemId,
+        workItemTitle: 'Upgrade staging RDS instance class',
+        commentId: randomUUID(),
+        authorUserId: actorId,
+      },
+    });
+
+    await outboxRepo.markDelivered(deliveredEvent.id, t0);
+    await outboxRepo.markAttemptFailed(deliveredEvent.id, {
+      attempts: 2,
+      lastError: 'late timeout from stale worker',
+      availableAt: new Date(t0.getTime() + 5_000),
+      terminal: false,
+    });
+    await outboxRepo.markRelayFailed(deliveredEvent.id, {
+      lastError: 'late relay error from stale worker',
+      availableAt: new Date(t0.getTime() + 5_000),
+    });
+
+    const afterLateFailures = await outboxRepo.getById(deliveredEvent.id);
+    expect(afterLateFailures?.status).toBe('delivered');
+    expect(afterLateFailures?.attempts).toBe(1);
+    expect(afterLateFailures?.lastError).toBeNull();
   });
 });
