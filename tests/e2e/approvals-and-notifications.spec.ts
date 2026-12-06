@@ -23,9 +23,8 @@ test.describe('Approvals Lifecycle & Worker-Delivered In-App Notifications', () 
   let workerProcess: ChildProcess | undefined;
 
   test.beforeAll(() => {
-    workerProcess = spawn('npx', ['tsx', 'apps/api/src/worker.ts'], {
+    workerProcess = spawn(process.execPath, ['--import', 'tsx', 'apps/api/src/worker.ts'], {
       stdio: ['ignore', 'ignore', 'pipe'],
-      shell: process.platform === 'win32',
       env: {
         ...process.env,
         DATABASE_URL: process.env['DATABASE_URL'] ?? DEFAULT_DATABASE_URL,
