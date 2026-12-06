@@ -4,6 +4,11 @@ All notable changes to Orbitdesk are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Upgrade the web app to Next.js 15 and React 19, including the Next.js security fixes available in the 15.5 line.
+- Apply the browser upload policy from the deployment's S3 settings at runtime in reusable web container images.
+- Fix three formatting errors that stopped CI before the test steps.
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

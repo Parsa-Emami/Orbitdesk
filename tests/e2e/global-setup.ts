@@ -35,9 +35,8 @@ export async function clearRateLimitKeys(redisUrl: string): Promise<void> {
 }
 
 export default async function globalSetup(): Promise<void> {
-  const result = spawnSync('npx', ['tsx', 'db/seeds/seed.ts'], {
+  const result = spawnSync(process.execPath, ['--import', 'tsx', 'db/seeds/seed.ts'], {
     stdio: 'inherit',
-    shell: process.platform === 'win32',
     env: {
       ...process.env,
       DATABASE_URL: process.env['DATABASE_URL'] ?? DEFAULT_DATABASE_URL,

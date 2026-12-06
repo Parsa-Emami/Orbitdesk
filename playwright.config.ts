@@ -33,7 +33,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npx tsx apps/api/src/server.ts',
+      command: 'node --import tsx apps/api/src/server.ts',
       url: 'http://localhost:4000/api/health/ready',
       reuseExistingServer: !isCi,
       timeout: 60_000,

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import nextConfig from '../next.config.mjs';
+import { middleware } from './middleware.js';
 
 describe('apps/web next.config.mjs', () => {
   const originalInternalApiOrigin = process.env['INTERNAL_API_ORIGIN'];
@@ -48,11 +49,8 @@ describe('apps/web next.config.mjs', () => {
     ]);
   });
 
-  it('enables standalone output and experimental.instrumentationHook', () => {
+  it('enables standalone output', () => {
     expect(nextConfig.output).toBe('standalone');
-    expect(nextConfig.experimental).toEqual({
-      instrumentationHook: true,
-    });
   });
 
   it('includes baseline security headers and strict Content-Security-Policy on /:path*', async () => {
@@ -73,31 +71,43 @@ describe('apps/web next.config.mjs', () => {
       ]),
     );
 
-    const cspHeader = headers.find((h) => h.key === 'Content-Security-Policy');
-    expect(cspHeader).toBeDefined();
-    expect(cspHeader?.value).toContain("default-src 'self'");
-    expect(cspHeader?.value).toContain("base-uri 'self'");
-    expect(cspHeader?.value).toContain("form-action 'self'");
-    expect(cspHeader?.value).toContain("frame-ancestors 'none'");
-    expect(cspHeader?.value).toContain("object-src 'none'");
-    expect(cspHeader?.value).toContain("script-src 'self' 'unsafe-inline'");
-    expect(cspHeader?.value).not.toContain("'unsafe-eval'");
-    expect(cspHeader?.value).toContain("style-src 'self' 'unsafe-inline'");
-    expect(cspHeader?.value).toContain("connect-src 'self'");
+    const policy = middleware(new Request('http://localhost:3000/login')).headers.get(
+      'Content-Security-Policy',
+    );
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("base-uri 'self'");
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("object-src 'none'");
+    expect(policy).toContain("script-src 'self' 'unsafe-inline'");
+    expect(policy).not.toContain("'unsafe-eval'");
+    expect(policy).toContain("style-src 'self' 'unsafe-inline'");
+    expect(policy).toContain("connect-src 'self'");
   });
 
-  it('allows configured S3_ENDPOINT origin in CSP connect-src and ignores invalid values', async () => {
+  it('allows the S3_ENDPOINT set at runtime and ignores invalid schemes', () => {
+    const request = new Request('http://localhost:3000/login');
     process.env['S3_ENDPOINT'] = 'http://localhost:9000/custom-path';
-    const withEndpoint = await nextConfig.headers();
-    const cspWithEndpoint = withEndpoint[0]?.headers.find(
-      (h) => h.key === 'Content-Security-Policy',
-    );
-    expect(cspWithEndpoint?.value).toContain("connect-src 'self' http://localhost:9000");
+    const withEndpoint = middleware(request).headers.get('Content-Security-Policy');
+    expect(withEndpoint).toContain("connect-src 'self' http://localhost:9000");
 
     process.env['S3_ENDPOINT'] = 'javascript:alert(1)';
-    const withInvalid = await nextConfig.headers();
-    const cspWithInvalid = withInvalid[0]?.headers.find((h) => h.key === 'Content-Security-Policy');
-    expect(cspWithInvalid?.value).toContain("connect-src 'self'");
-    expect(cspWithInvalid?.value).not.toContain('javascript:');
+    const withInvalid = middleware(request).headers.get('Content-Security-Policy');
+    expect(withInvalid).toContain("connect-src 'self'");
+    expect(withInvalid).not.toContain('javascript:');
+  });
+
+  it('allows the regional AWS S3 bucket set at runtime', () => {
+    Reflect.deleteProperty(process.env, 'S3_ENDPOINT');
+    process.env['STORAGE_DRIVER'] = 's3';
+    process.env['S3_BUCKET_NAME'] = 'orbitdesk-attachments';
+    process.env['S3_REGION'] = 'eu-west-1';
+
+    const policy = middleware(new Request('http://localhost:3000/login')).headers.get(
+      'Content-Security-Policy',
+    );
+    expect(policy).toContain(
+      "connect-src 'self' https://orbitdesk-attachments.s3.eu-west-1.amazonaws.com",
+    );
   });
 });

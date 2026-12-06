@@ -11,6 +11,7 @@
 - `TRUST_PROXY_HOPS=` — Non-negative integer number of trusted reverse-proxy hops for Express `trust proxy` / rate-limit IP resolution (default `0`).
 - `APP_URL=` — Optional canonical public base URL used by `apps/api` for generated links (falls back to the first `ALLOWED_ORIGINS` entry or `http://localhost:3000`).
 - `INTERNAL_API_ORIGIN=` — Internal origin used by `apps/web` `/api/*` rewrite proxy to reach `apps/api` (`http://localhost:4000` locally; `http://api:4000` in self-hosted Docker Compose; ALB/internal service DNS in AWS ECS).
+- Set `STORAGE_DRIVER` and the non-secret S3 bucket, region, and endpoint settings on the web service as well as the API. The web service uses these runtime settings to allow the configured upload origin in its Content Security Policy.
 - `ALLOWED_ORIGINS=` — Comma-separated exact allowed `Origin` URL(s) enforced by Express CSRF/Origin verification (`http://localhost:3000` locally).
 - `DATABASE_URL=` — PostgreSQL connection string (`postgresql://orbitdesk:orbitdesk@localhost:5432/orbitdesk`).
 - `REDIS_URL=` — Redis connection string (`redis://localhost:6379`).
