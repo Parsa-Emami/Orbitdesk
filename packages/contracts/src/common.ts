@@ -50,7 +50,7 @@ export const auditEntrySchema = z.object({
   entityType: auditEntityTypeSchema,
   entityId: z.string().uuid(),
   action: z.string().min(1),
-  metadata: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
   createdAt: z.string().datetime(),
 });
 export type AuditEntryDto = z.infer<typeof auditEntrySchema>;
