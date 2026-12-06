@@ -618,9 +618,9 @@ describe('WorkItemQueue (/w/[workspaceSlug]/work-items)', () => {
     fireEvent.click(loadMoreButton);
 
     expect(await screen.findByRole('link', { name: 'Rotate API staging keys' })).toBeTruthy();
-    expect(
-      screen.getAllByRole('link', { name: 'Provision staging database access' }),
-    ).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Provision staging database access' })).toHaveLength(
+      1,
+    );
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
 
     const listUrls = fetchMock.mock.calls

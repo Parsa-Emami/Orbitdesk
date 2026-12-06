@@ -13,8 +13,8 @@ RUN npm ci --workspace=@orbitdesk/web --workspace=@orbitdesk/ui --workspace=@orb
 FROM node:24-alpine AS builder
 WORKDIR /app
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY package.json package-lock.json tsconfig.json ./
+COPY --from=deps /app/ ./
+COPY tsconfig.json ./
 COPY apps/web ./apps/web
 COPY packages/contracts ./packages/contracts
 COPY packages/ui ./packages/ui

@@ -22,14 +22,24 @@
     "drill:restore": "tsx scripts/drills/db-restore-drill.ts",
     "drill:rollback": "tsx scripts/drills/image-rollback-drill.ts"
   },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.34"
+    }
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^9.22.0",
     "@playwright/test": "^1.65.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
     "eslint": "^9.22.0",
     "eslint-config-prettier": "^10.1.1",
     "eslint-plugin-jsx-a11y": "^6.10.2",
+    "postcss": "^8.5.34",
     "prettier": "^3.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.26.1",
     "vitest": "^3.0.9"

@@ -56,7 +56,9 @@ function mapNotificationDto(row: NotificationRow): NotificationDto {
   };
 }
 
-function mapNotificationListItem(row: NotificationRow & { cursor_ts: string }): NotificationListItem {
+function mapNotificationListItem(
+  row: NotificationRow & { cursor_ts: string },
+): NotificationListItem {
   return {
     ...mapNotificationDto(row),
     cursorTs: row.cursor_ts,

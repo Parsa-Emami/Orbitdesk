@@ -108,107 +108,100 @@ const COMPONENT_SCHEMAS: readonly (readonly [string, z.ZodTypeAny])[] = [
 ];
 
 function registerSchemas(registry: OpenAPIRegistry) {
+  function register<Schema extends z.ZodType>(name: string, schema: Schema): Schema {
+    // Contract schemas are created before the OpenAPI methods are added to Zod.
+    return registry.register(name, schema.clone());
+  }
+
   for (const [name, schema] of COMPONENT_SCHEMAS) {
-    registry.register(name, schema);
+    register(name, schema);
   }
 
   return {
-    problemDetails: registry.register('ProblemDetails', problemDetailsSchema),
-    registerRequest: registry.register('RegisterRequest', registerRequestSchema),
-    loginRequest: registry.register('LoginRequest', loginRequestSchema),
-    createWorkspaceRequest: registry.register(
-      'CreateWorkspaceRequest',
-      createWorkspaceRequestSchema,
-    ),
-    updateMemberRoleRequest: registry.register(
-      'UpdateMemberRoleRequest',
-      updateMemberRoleRequestSchema,
-    ),
-    createInvitationRequest: registry.register(
-      'CreateInvitationRequest',
-      createInvitationRequestSchema,
-    ),
-    createWorkItemRequest: registry.register('CreateWorkItemRequest', createWorkItemRequestSchema),
-    updateWorkItemRequest: registry.register('UpdateWorkItemRequest', updateWorkItemRequestSchema),
-    submitApprovalRequest: registry.register('SubmitApprovalRequest', submitApprovalBodySchema),
-    decideApprovalRequest: registry.register('DecideApprovalRequest', decideApprovalBodySchema),
-    createCommentRequest: registry.register('CreateCommentRequest', createCommentBodySchema),
-    createAttachmentRequest: registry.register(
-      'CreateAttachmentRequest',
-      createAttachmentBodySchema,
-    ),
+    problemDetails: register('ProblemDetails', problemDetailsSchema),
+    registerRequest: register('RegisterRequest', registerRequestSchema),
+    loginRequest: register('LoginRequest', loginRequestSchema),
+    createWorkspaceRequest: register('CreateWorkspaceRequest', createWorkspaceRequestSchema),
+    updateMemberRoleRequest: register('UpdateMemberRoleRequest', updateMemberRoleRequestSchema),
+    createInvitationRequest: register('CreateInvitationRequest', createInvitationRequestSchema),
+    createWorkItemRequest: register('CreateWorkItemRequest', createWorkItemRequestSchema),
+    updateWorkItemRequest: register('UpdateWorkItemRequest', updateWorkItemRequestSchema),
+    submitApprovalRequest: register('SubmitApprovalRequest', submitApprovalBodySchema),
+    decideApprovalRequest: register('DecideApprovalRequest', decideApprovalBodySchema),
+    createCommentRequest: register('CreateCommentRequest', createCommentBodySchema),
+    createAttachmentRequest: register('CreateAttachmentRequest', createAttachmentBodySchema),
 
-    registerEnvelope: registry.register('RegisterResponseEnvelope', registerSuccessEnvelopeSchema),
-    authEnvelope: registry.register('AuthResponseEnvelope', authSuccessEnvelopeSchema),
-    createWorkspaceEnvelope: registry.register(
+    registerEnvelope: register('RegisterResponseEnvelope', registerSuccessEnvelopeSchema),
+    authEnvelope: register('AuthResponseEnvelope', authSuccessEnvelopeSchema),
+    createWorkspaceEnvelope: register(
       'CreateWorkspaceResponseEnvelope',
       createWorkspaceSuccessEnvelopeSchema,
     ),
-    listMembersEnvelope: registry.register(
+    listMembersEnvelope: register(
       'ListWorkspaceMembersResponseEnvelope',
       listWorkspaceMembersSuccessEnvelopeSchema,
     ),
-    updateMemberRoleEnvelope: registry.register(
+    updateMemberRoleEnvelope: register(
       'UpdateMemberRoleResponseEnvelope',
       updateMemberRoleSuccessEnvelopeSchema,
     ),
-    createInvitationEnvelope: registry.register(
+    createInvitationEnvelope: register(
       'CreateInvitationResponseEnvelope',
       createInvitationSuccessEnvelopeSchema,
     ),
-    listInvitationsEnvelope: registry.register(
+    listInvitationsEnvelope: register(
       'ListWorkspaceInvitationsResponseEnvelope',
       listWorkspaceInvitationsSuccessEnvelopeSchema,
     ),
-    acceptInvitationEnvelope: registry.register(
+    acceptInvitationEnvelope: register(
       'AcceptInvitationResponseEnvelope',
       acceptInvitationSuccessEnvelopeSchema,
     ),
-    createWorkItemEnvelope: registry.register(
+    createWorkItemEnvelope: register(
       'CreateWorkItemResponseEnvelope',
       createWorkItemSuccessEnvelopeSchema,
     ),
-    listWorkItemsEnvelope: registry.register(
+    listWorkItemsEnvelope: register(
       'ListWorkItemsResponseEnvelope',
       listWorkItemsSuccessEnvelopeSchema,
     ),
-    workItemDetailEnvelope: registry.register(
+    workItemDetailEnvelope: register(
       'WorkItemDetailResponseEnvelope',
       workItemDetailSuccessEnvelopeSchema,
     ),
-    updateWorkItemEnvelope: registry.register(
+    updateWorkItemEnvelope: register(
       'UpdateWorkItemResponseEnvelope',
       updateWorkItemSuccessEnvelopeSchema,
     ),
-    approvalActionEnvelope: registry.register(
+    approvalActionEnvelope: register(
       'ApprovalActionResponseEnvelope',
       approvalActionSuccessEnvelopeSchema,
     ),
-    listAuditEntriesEnvelope: registry.register(
+    listAuditEntriesEnvelope: register(
       'ListAuditEntriesResponseEnvelope',
       listAuditEntriesSuccessEnvelopeSchema,
     ),
-    createCommentEnvelope: registry.register(
+    createCommentEnvelope: register(
       'CreateCommentResponseEnvelope',
       createCommentSuccessEnvelopeSchema,
     ),
-    listCommentsEnvelope: registry.register(
+    listCommentsEnvelope: register(
       'ListCommentsResponseEnvelope',
       listCommentsSuccessEnvelopeSchema,
     ),
-    createAttachmentEnvelope: registry.register(
+    createAttachmentEnvelope: register(
       'CreateAttachmentResponseEnvelope',
       createAttachmentSuccessEnvelopeSchema,
     ),
-    listNotificationsEnvelope: registry.register(
+    listNotificationsEnvelope: register(
       'ListNotificationsResponseEnvelope',
       listNotificationsSuccessEnvelopeSchema,
     ),
-    markNotificationReadEnvelope: registry.register(
+    markNotificationReadEnvelope: register(
       'MarkNotificationReadResponseEnvelope',
       markNotificationReadSuccessEnvelopeSchema,
     ),
-    markAllNotificationsReadEnvelope: registry.register(
+    markAllNotificationsReadEnvelope: register(
       'MarkAllNotificationsReadResponseEnvelope',
       markAllNotificationsReadSuccessEnvelopeSchema,
     ),

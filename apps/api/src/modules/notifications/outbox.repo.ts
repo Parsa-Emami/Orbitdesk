@@ -203,8 +203,7 @@ export function formatInvitationEmail(
   workspaceName: string,
   acceptUrl?: string,
 ): { subject: string; text: string } {
-  const acceptLine =
-    acceptUrl !== undefined ? ` Accept this invitation at: ${acceptUrl}` : '';
+  const acceptLine = acceptUrl !== undefined ? ` Accept this invitation at: ${acceptUrl}` : '';
   return {
     subject: `You're invited to join ${workspaceName} on Orbitdesk`,
     text: `You have been invited to join ${workspaceName} as ${payload.role}.${acceptLine} This invitation expires at ${payload.expiresAt}.`,

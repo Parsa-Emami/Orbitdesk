@@ -149,6 +149,10 @@ services:
       PORT: 3000
       HOSTNAME: 0.0.0.0
       INTERNAL_API_ORIGIN: http://api:4000
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-stub}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-production}
       OTEL_SERVICE_NAME: orbitdesk-web

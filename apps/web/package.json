@@ -16,16 +16,16 @@
     "@opentelemetry/sdk-node": "^0.301.2",
     "@orbitdesk/contracts": "*",
     "@orbitdesk/ui": "*",
-    "next": "^14.2.25",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
     "autoprefixer": "^10.4.20",
-    "postcss": "^8.5.3",
+    "postcss": "^8.5.34",
     "tailwindcss": "^3.4.17"
   }
 }

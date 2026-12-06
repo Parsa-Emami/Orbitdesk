@@ -33,7 +33,7 @@ function RegisterForm() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   function focusFirstInvalidField(errors: Record<string, string>) {
-    const fieldOrder: Array<[string, React.RefObject<HTMLInputElement>]> = [
+    const fieldOrder: Array<[string, React.RefObject<HTMLInputElement | null>]> = [
       ['displayName', displayNameRef],
       ['email', emailRef],
       ['password', passwordRef],

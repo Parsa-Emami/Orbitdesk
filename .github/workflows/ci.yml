@@ -127,7 +127,8 @@ jobs:
           context: .
           file: infra/docker/api.Dockerfile
           push: false
-          tags: orbitdesk-api:ci
+          load: true
+          tags: orbitdesk-api:local
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
 
@@ -137,9 +138,22 @@ jobs:
           context: .
           file: infra/docker/web.Dockerfile
           push: false
-          tags: orbitdesk-web:ci
+          load: true
+          tags: orbitdesk-web:local
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+
+      - name: Set up Node.js 24 for the rollback drill
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install rollback drill dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Smoke-test the production Compose stack and image rollback
+        run: npm run drill:rollback
 
   terraform:
     runs-on: ubuntu-latest

@@ -34,7 +34,7 @@ export default function NewWorkspacePage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   function focusFirstInvalidField(errors: Record<string, string>) {
-    const fieldOrder: Array<[string, React.RefObject<HTMLInputElement>]> = [
+    const fieldOrder: Array<[string, React.RefObject<HTMLInputElement | null>]> = [
       ['name', nameRef],
       ['slug', slugRef],
     ];
