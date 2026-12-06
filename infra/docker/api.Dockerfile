@@ -18,13 +18,13 @@ ENV NODE_ENV=production \
     API_PORT=4000 \
     PATH="/app/node_modules/.bin:${PATH}"
 
-COPY --from=deps /app/node_modules ./node_modules
-COPY package.json tsconfig.json ./
-COPY apps/api/package.json apps/api/tsconfig.json ./apps/api/
+COPY --from=deps /app/ ./
+COPY tsconfig.json ./
+COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src
-COPY packages/contracts/package.json packages/contracts/tsconfig.json ./packages/contracts/
+COPY packages/contracts/tsconfig.json ./packages/contracts/
 COPY packages/contracts/src ./packages/contracts/src
-COPY packages/config/package.json packages/config/tsconfig.base.json ./packages/config/
+COPY packages/config/tsconfig.base.json ./packages/config/
 COPY db/migrations ./db/migrations
 
 RUN mkdir -p /app/tmp/uploads && chown -R node:node /app/tmp

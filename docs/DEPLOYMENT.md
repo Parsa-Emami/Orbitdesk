@@ -6,7 +6,7 @@
   - **URLs:** Web `http://localhost:3000` (proxying `/api/*` → `http://localhost:4000`).
 - **CI (Ephemeral Test & Release Validation):**
   - **Target:** GitHub Actions runner with service containers for PostgreSQL and Redis.
-  - **Purpose:** Runs lint, typecheck, SQL migrations, seed fixtures, Vitest unit/integration/security suites, Playwright E2E tests, `docker build` checks, and `terraform fmt -check` / `terraform validate` on every pull request; publishes immutable `orbitdesk-api` and `orbitdesk-web` container images to GitHub Container Registry (`ghcr.io`) on `v*` release tags.
+  - **Purpose:** Runs lint, typecheck, SQL migrations, seed fixtures, Vitest unit/integration/security suites, Playwright E2E tests, `docker build` and the production Compose image rollback drill, and `terraform fmt -check` / `terraform validate` on every pull request; publishes immutable `orbitdesk-api` and `orbitdesk-web` container images to GitHub Container Registry (`ghcr.io`) on `v*` release tags.
 - **Self-Hosted Production (Docker Compose):**
   - **Target:** Single-host or VM deployment via `infra/docker/docker-compose.prod.yml` running `web`, `api`, `worker`, one-shot `migrate`, `postgres`, and `redis` (with optional `otel` and `storage` profiles).
   - **Ingress:** `apps/web` proxies `/api/*` same-origin to `INTERNAL_API_ORIGIN=http://api:4000` per [ADR-0003](adr/0003-server-sessions-and-same-origin-proxy.md). Deployers place their preferred TLS reverse proxy (Caddy, Nginx, or Traefik) in front of port `3000`.
